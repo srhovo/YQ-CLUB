@@ -8,7 +8,7 @@
    4. 管理层头像 → assets/management/（按职位命名，见下方 management 注释）
    5. 服务清单图片（价格表/预存表/结算规则/礼物单/活动图）→ assets/services/
       每栏可放多张图，每张图都有自己的自定义名字，见下方 services 注释
-   6. 选图（板卡/冠卡/礼物单/开黑卡/成长录/守护星/领养卡/生日卡/VIP卡/结单小票）→ assets/gallery/
+   6. 选图（板卡/冠卡/头像冠/礼物单/开黑卡/成长录/守护星/领养卡/生日卡/VIP卡/结单小票）→ assets/gallery/
       每张图除了名字，还能填一句「获取条件」，见下方 gallery 注释
    ⚠️ 图片建议先压缩到合理尺寸再上传（长边 1000~1600px 足够清晰），
       原图直出（几千像素、好几 MB）会让页面加载变慢，比例不受限制。
@@ -17,7 +17,7 @@
 window.APP_DATA = {
 
   /* 更新日期（页面会展示） */
-  updateDate: '2026-08-31',
+  updateDate: '2026-11-27',
 
   /* 俱乐部标题图（图片形式展示）
      直接把图片命名为 assets/club-logo.png 上传即可自动生效（也支持 club-title.png / club.png，
@@ -159,7 +159,7 @@ window.APP_DATA = {
   },
 
   /* ================= 选图（收藏卡） =================
-     板卡/冠卡/礼物单/开黑卡/成长录/守护星/领养卡/生日卡/VIP卡/结单小票 —— 用法与服务清单的多图片系统完全一致：
+     板卡/冠卡/头像冠/礼物单/开黑卡/成长录/守护星/领养卡/生日卡/VIP卡/结单小票 —— 用法与服务清单的多图片系统完全一致：
      images 数组，每张图 { name, image, condition }
        name      —— 自定义标题（显示在缩略图上方，也用于搜索）
        image     —— 图片路径（assets/gallery/xxx.jpg）或外链
@@ -174,6 +174,7 @@ window.APP_DATA = {
       { name: 'Angel lamb 专属板卡', image: 'assets/gallery/3729.jpg', condition: '' }
     ] },
     champion: { images: [] },
+    avatar_crown: { images: [] },
     gift:     { images: [] },
     squad:    { images: [] },
     growth:   { images: [] },
@@ -185,16 +186,19 @@ window.APP_DATA = {
   },
 
   /* ================= 管理层信息 =================
-     role 职位 / name 昵称 / v 微信号（点击卡片即可复制） / avatar 头像（可选）
-     头像两种方式二选一：
-     · 按职位命名自动生效：把头像放进 assets/management/ 并按职位命名，如
+     role 职位 / name 昵称 / v 微信号（点击卡片即可复制） / avatar 头像（可选） / id 头像文件名（可选）
+     头像三种方式，任选其一：
+     · 按职位命名自动生效（该职位只有一人时）：把头像放进 assets/management/ 并按职位命名，如
        assets/management/团长.jpg、副团.jpg、管理.jpg（.png/.jpeg/.webp 均可），无需改代码
+     · 同职位有多人时（如两位「管理」），用 id 指定文件名：id:'zhishi' → assets/management/zhishi.jpg
+       （同职位多人不能共用「管理.jpg / guanli.jpg」，否则会互相串用头像）
      · 或在下面 avatar 字段直接手动填路径（会优先用职位命名自动检测到的图，其次才用这里填的路径）
      未提供头像时，页面用昵称首字显示占位圆形头像 */
   management: [
     { role: '团长', name: '嘟嘟', v: 'keke-aoo', avatar: 'assets/management/tuanzhang.jpg' },
     { role: '副团', name: '小翎', v: '_Elysia0304', avatar: 'assets/management/futuan.jpg' },
-    { role: '管理', name: '小忆', v: 'YIk-xjw-fno4u', avatar: 'assets/management/guanli.jpg' }
+    { role: '管理', name: '小忆', v: 'YIk-xjw-fno4u', avatar: 'assets/management/guanli.jpg' },
+    { role: '管理', name: '芝士', v: 'Dudu_aoo', id: 'zhishi' }
   ],
   managementNote: '☁️有任何问题都可以向管理层询问，我们会竭力保证宝宝们的游戏体验',
 

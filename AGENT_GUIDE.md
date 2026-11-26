@@ -41,8 +41,8 @@
 | 文件类型 | 命名规则 | 示例 |
 |---------|---------|------|
 | 服务清单图片 | 英文描述，可用连字符 | `price.jpg`, `prepaid.jpg`, `settlement.jpg`, `gift.jpg`, `activity-summer.jpg` |
-| 选图图片 | 分类前缀_序号 | `board_01.jpg`, `champion_02.jpg`, `guardian_01.jpg` |
-| 管理层头像 | 职位拼音 | `tuanzhang.jpg`, `futuan.jpg`, `guanli.jpg` |
+| 选图图片 | 分类前缀_序号 | `board_01.jpg`, `champion_02.jpg`, `avatar_crown_01.jpg`, `guardian_01.jpg` |
+| 管理层头像 | 职位拼音；同职位多人时按人命名（配合 data.js 的 `id`） | `tuanzhang.jpg`, `futuan.jpg`, `guanli.jpg`, `zhishi.jpg` |
 | 俱乐部标题图 | 固定名称 | `club-logo.jpg` |
 
 ---

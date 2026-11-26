@@ -40,6 +40,7 @@
 | 俱乐部标题图 | `assets/` 根目录 | `club-logo.jpg`（也支持 png/webp） |
 | 选图-板卡 | `assets/gallery/` | 英文命名，如 `board_01.jpg` |
 | 选图-冠卡 | `assets/gallery/` | 英文命名，如 `champion_01.jpg` |
+| 选图-头像冠 | `assets/gallery/` | 英文命名，如 `avatar_crown_01.jpg` |
 
 > ⚠️ **管理层头像是自动生效的**：只要把图片命名为 `tuanzhang.jpg`（团长）、`futuan.jpg`（副团）、`guanli.jpg`（管理）放到 `assets/management/` 文件夹，不需要改 data.js，刷新页面就会显示。
 
@@ -124,7 +125,7 @@
 
 ---
 
-## 🖼️ 场景三：更新选图（板卡/冠卡/礼物单/开黑卡/成长录/守护星/领养卡/生日卡/VIP卡/结单小票）
+## 🖼️ 场景三：更新选图（板卡/冠卡/头像冠/礼物单/开黑卡/成长录/守护星/领养卡/生日卡/VIP卡/结单小票）
 
 ### 步骤 1：上传图片
 把图片传到 `assets/gallery/` 文件夹。
@@ -143,6 +144,7 @@
 |------|-----------------|
 | 板卡 | `gallery.board.images` |
 | 冠卡 | `gallery.champion.images` |
+| 头像冠 | `gallery.avatar_crown.images` |
 | 礼物单 | `gallery.gift.images` |
 | 开黑卡 | `gallery.squad.images` |
 | 成长录 | `gallery.growth.images` |
@@ -158,6 +160,8 @@
 
 ### 改头像
 直接把新图片命名为 `tuanzhang.jpg`（团长）/ `futuan.jpg`（副团）/ `guanli.jpg`（管理），覆盖上传到 `assets/management/` 即可，**不用改代码**。
+
+> 同一职位有多人时（比如两位「管理」），头像改用「按人命名」：把图片命名为 `zhishi.jpg` 上传，并让 `data.js` 里该条目的 `id` 也是 `zhishi` 即可自动生效。同职位多人不能共用 `guanli.jpg`，否则会互相串用头像。
 
 ### 改名字/微信号
 ```
