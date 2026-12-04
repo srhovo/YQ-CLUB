@@ -180,10 +180,12 @@
   .mg-avatar{width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#7FBFA9);color:#fff;display:flex;align-items:center;justify-content:center;font-family:'Noto Serif SC',serif;font-size:19px;font-weight:600;flex:0 0 auto;overflow:hidden}
   .mg-avatar img{width:100%;height:100%;object-fit:cover}
   .mg-info{flex:1;min-width:0}
-  .mg-name{font-size:15px;font-weight:600}
+  .mg-name{font-size:15px;font-weight:600;display:flex;align-items:center;gap:7px}
+  .mg-tag{font-size:10px;font-weight:600;color:var(--accent-strong);background:var(--accent-soft);border-radius:999px;padding:2px 7px;line-height:1.45;flex:0 0 auto}
   .mg-v{margin-top:4px;font-size:12.5px;color:var(--ink-2);font-weight:300;display:flex;align-items:center;gap:7px;overflow:hidden}
   .mg-v .vlab{font-size:10px;color:var(--ink-3);border:1px solid var(--line);padding:1px 6px;border-radius:5px;flex:0 0 auto}
   .mg-v .vid{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mg-v .vid.nov{color:var(--ink-3);font-weight:400}
   .mg-copy{flex:0 0 auto;font-size:12px;font-weight:500;color:var(--pink);background:var(--pink-soft);border:none;padding:8px 15px;border-radius:999px}
   .mg-note{margin:18px 22px 8px;padding:15px 16px;border-radius:14px;background:linear-gradient(135deg,var(--accent-soft),#FBF3EA);font-size:13px;color:var(--ink-2);font-weight:300;line-height:1.7;text-align:center}
 
@@ -443,7 +445,7 @@
 <body>
 <!-- 部署后把下面这行改成你的 Worker 地址，例如 https://yq-club-api.xxx.workers.dev
      本地开发保持空字符串（由 dev-server 同源提供），不要提交真实密钥（这里只放地址） -->
-<script>window.GW_API_BASE = window.GW_API_BASE || '';</script>
+<script>window.GW_API_BASE = window.GW_API_BASE || 'https://yq-club-api.ovosrh.workers.dev';</script>
 <div class="app">
 
 
@@ -500,12 +502,11 @@
 
   <!-- ===== 视图：管理层信息 ===== -->
   <section class="view" id="view-management">
-    <button class="back-link" onclick="location.hash='me'">‹ 返回我的</button>
     <header class="page-head">
       <div>
         <div class="page-eyebrow font-cute">养成系club</div>
         <h1 class="page-title">管理层信息</h1>
-        <p class="page-sub">点击卡片即可复制微信号</p>
+        <p class="page-sub">按分工找对应管理 · 点击卡片复制微信号</p>
       </div>
     </header>
     <div class="mg-list" id="mgList"></div>
@@ -580,6 +581,10 @@
     <button class="tab" data-route="activity" onclick="location.hash='activity'">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="8.4" width="17.6" height="12.4" rx="1.8"/><path d="M2.2 8.4h19.6v3.6H2.2z"/><path d="M12 8.4v12.4"/><path d="M12 8.4S9.4 3 7 4.2c-1.9.9-1.2 4.2 5 4.2z"/><path d="M12 8.4s2.6-5.4 5-4.2c1.9.9 1.2 4.2-5 4.2z"/></svg>
       活动
+    </button>
+    <button class="tab" data-route="management" onclick="location.hash='management'">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.7c2 .3 3.6 1.4 4 3.9"/></svg>
+      管理
     </button>
     <button class="tab" data-route="me" onclick="location.hash='me'">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="3.6"/><path d="M4.8 20.2c.8-3.6 3.5-5.6 7.2-5.6s6.4 2 7.2 5.6"/></svg>
@@ -703,15 +708,16 @@ function renderClub(){
 const ASSET_BASES = {
   club: ['assets/club-logo','assets/club-title','assets/club']
 };
-const MG_PINYIN = {'团长':'tuanzhang','副团':'futuan','管理':'guanli'};
+const MG_PINYIN = {'团长':'tuanzhang','副团':'futuan','高管':'gaoguan','管理':'guanli'};
 /* 自动探测的 key 必须按「条目」而不是「职位」：同职位多人时若共用 mg:管理，
    后加的人会串用前一个人的头像；按职位命名的匹配也只在职位唯一时启用，
    同职位多人请用条目 id 指定文件名（id:'zhishi' → assets/management/zhishi.jpg） */
 const MG_ROLE_COUNT = {};
 (MANAGEMENT||[]).forEach(m => { if(m && m.role) MG_ROLE_COUNT[m.role] = (MG_ROLE_COUNT[m.role]||0) + 1; });
 (MANAGEMENT||[]).forEach((m, i) => {
-  /* data.js 里已显式填了 avatar 的不再自动探测：省去启动时一批无谓的 HEAD 请求 */
-  if(!m || !m.role || m.avatar) return;
+  /* data.js 里填了 avatar 的不再自动探测；填空字符串表示「明确没有头像」，
+     直接用首字占位，同样不探测，省去启动时一批无谓的 HEAD 请求 */
+  if(!m || !m.role || m.avatar !== undefined) return;
   const bases = [];
   if(m.id) bases.push('assets/management/'+m.id);
   if(MG_ROLE_COUNT[m.role] === 1){
@@ -928,15 +934,16 @@ function renderManagement(){
   $('#mgList').innerHTML = (MANAGEMENT||[]).map((m, i) => {
     const av = mgAvatar(m, i);
     const avatar = av ? `<img src="${av}" alt="${m.name}">` : (m.name||'?').charAt(0);
+    const tag = m.tag ? `<span class="mg-tag">${m.tag}</span>` : '';
     return `
-    <div class="mg-card" onclick="copyV('${m.v}')">
+    <div class="mg-card"${m.v ? ` onclick="copyV('${m.v}')"` : ''}>
       <span class="mg-role">${m.role}</span>
       <div class="mg-avatar">${avatar}</div>
       <div class="mg-info">
-        <div class="mg-name">${m.name}</div>
-        <div class="mg-v"><span class="vlab">微信号</span><span class="vid">${m.v}</span></div>
+        <div class="mg-name">${m.name}${tag}</div>
+        <div class="mg-v"><span class="vlab">微信号</span><span class="vid${m.v ? '' : ' nov'}">${m.v || '待补充'}</span></div>
       </div>
-      <button class="mg-copy">复制</button>
+      ${m.v ? '<button class="mg-copy">复制</button>' : ''}
     </div>`;
   }).join('');
   const note = $('#mgNote');
@@ -1149,15 +1156,16 @@ function jumpService(sub){
    - 数据来自 Worker（worker/index.js）
    - 部署后把 window.GW_API_BASE 指到 Worker 地址即可
    ============================================================ */
-const GW_API = (typeof window.GW_API_BASE === 'string' && window.GW_API_BASE) ? window.GW_API_BASE.replace(/\/$/, '') : '';
+/* 本机调试一律走同源（dev-server），免得开发时的请求打到线上 Worker */
+const IS_LOCAL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) || location.protocol === 'file:';
+const GW_API = (!IS_LOCAL && typeof window.GW_API_BASE === 'string' && window.GW_API_BASE)
+  ? window.GW_API_BASE.replace(/\/$/, '') : '';
 const ME = { token: localStorage.getItem('gw_token') || '', member: null };
 
 /* ============================================================
-   演示模式：后端还没接上时，也能把「我的 / 账单」点开看
-   只在线上、且 window.GW_API_BASE 为空时生效；输入 100001 进入
-   接上 Worker 后自动失效（GW_API 有值就走真实接口）
+   演示模式：输入 100001 就能把「我的 / 账单」点开看
+   不管后端有没有接通都保留，方便随时查看与验收界面
    ============================================================ */
-const IS_LOCAL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) || location.protocol === 'file:';
 const DEMO = { on: localStorage.getItem('gw_demo') === '1', key: 'gw_demo', code: '100001' };
 
 function demoStamp(minAgo){
@@ -1241,14 +1249,20 @@ function apiHint(e) {
     console.warn('[YQ-CLUB] window.GW_API_BASE 还没配，余额接口不可用。配置方法见 DEPLOY.md');
     return '余额查询正在开通中，急用可以直接找任意一位管理';
   }
-  return (e && e.message) || '网络异常，请稍后再试';
+  const msg = (e && e.message) || '';
+  if ((e && e.name === 'AbortError') || /fetch|network|load failed|aborted/i.test(msg)) {
+    return '网络连不上，稍后再试，或直接找管理核对';
+  }
+  return msg || '网络异常，请稍后再试';
 }
 
 function api(path, opts) {
-  /* 线上没配 Worker 时由演示模式接管，避免直接 404 */
+  /* 演示码始终可用：输入 100001 就能把界面点开看，不管后端有没有配 */
+  const demo = demoApi(path, opts);
+  if (demo) return Promise.resolve(demo);
+
+  /* 线上没配 Worker 时，剩下的请求给一句人能看懂的提示，而不是 404 */
   if (!GW_API && !IS_LOCAL) {
-    const demo = demoApi(path, opts);
-    if (demo) return Promise.resolve(demo);
     const err = new Error(
       path.indexOf('/api/auth') === 0 || path.indexOf('/api/me') === 0
         ? '演示模式：输入 ' + DEMO.code + ' 查看界面'
@@ -1260,11 +1274,20 @@ function api(path, opts) {
   const o = Object.assign({}, opts || {});
   o.headers = Object.assign({ 'content-type': 'application/json' }, o.headers || {});
   if (ME.token) o.headers.authorization = 'Bearer ' + ME.token;
+
+  /* 手机信号差时别让页面一直转圈：15 秒还没响应就按失败处理 */
+  let tm = null;
+  if (!o.signal && typeof AbortController !== 'undefined') {
+    const ctrl = new AbortController();
+    o.signal = ctrl.signal;
+    tm = setTimeout(() => ctrl.abort(), 15000);
+  }
+  const done = () => { if (tm) clearTimeout(tm); };
   return fetch(GW_API + path, o).then(async r => {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { const e = new Error(d.error || ('网络错误 ' + r.status)); e.status = r.status; throw e; }
     return d;
-  });
+  }).then(v => { done(); return v; }, err => { done(); throw err; });
 }
 
 const ICON = {
@@ -1572,8 +1595,8 @@ function renderFeedback() {
 /* 子页面（账单/反馈/橱窗/关于）在底导上归属「我的」，搜索归属「首页」
    「陪玩」已并入首页，旧链接 #browse 会在 route() 里自动落到首页 */
 const TAB_OF = {
-  home:'home', service:'service', activity:'activity', me:'me',
-  bill:'me', feedback:'me', gallery:'me', management:'me', search:'home'
+  home:'home', service:'service', activity:'activity', management:'management', me:'me',
+  bill:'me', feedback:'me', gallery:'me', search:'home'
 };
 
 function route(){

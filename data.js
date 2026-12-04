@@ -195,10 +195,11 @@ window.APP_DATA = {
      · 或在下面 avatar 字段直接手动填路径（会优先用职位命名自动检测到的图，其次才用这里填的路径）
      未提供头像时，页面用昵称首字显示占位圆形头像 */
   management: [
-    { role: '团长', name: '嘟嘟', v: 'keke-aoo', avatar: 'assets/management/tuanzhang.jpg' },
-    { role: '副团', name: '小翎', v: '_Elysia0304', avatar: 'assets/management/futuan.jpg' },
-    { role: '管理', name: '小忆', v: 'YIk-xjw-fno4u', avatar: 'assets/management/guanli.jpg' },
-    { role: '管理', name: '芝士', v: 'Dudu_aoo', id: 'zhishi' }
+    { role: '团长', name: '嘟嘟', v: 'keke-aoo', tag: '建议+', avatar: 'assets/management/tuanzhang.jpg' },
+    { role: '副团', name: '可颂', tag: '建议+', avatar: '' },
+    { role: '高管', name: '小翎', v: '_Elysia0304', tag: '客诉+', avatar: 'assets/management/futuan.jpg' },
+    { role: '管理', name: '小忆', v: 'YIk-xjw-fno4u', tag: '财务', avatar: 'assets/management/guanli.jpg' },
+    { role: '管理', name: '小鱼', tag: '派管', avatar: '' }
   ],
   managementNote: '☁️有任何问题都可以向管理层询问，我们会竭力保证宝宝们的游戏体验',
 

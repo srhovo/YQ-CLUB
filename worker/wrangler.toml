@@ -16,7 +16,7 @@ compatibility_date = "2025-01-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "yq-club"
-database_id = "REPLACE_WITH_YOUR_DATABASE_ID"
+database_id = "c50339e0-74ae-46d2-a235-e0bd670549c3"
 
 [vars]
 # 本地开发用；线上请改用 wrangler secret 覆盖

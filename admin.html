@@ -102,7 +102,7 @@
 <div class="wrap" id="app"></div>
 <div class="toast" id="toast"></div>
 <!-- 部署后把下面这行改成和 index.html 一样的 Worker 地址 -->
-<script>window.GW_API_BASE = window.GW_API_BASE || '';</script>
+<script>window.GW_API_BASE = window.GW_API_BASE || 'https://yq-club-api.ovosrh.workers.dev';</script>
 <script>
 const API = (window.GW_API_BASE || '').replace(/\/$/, '');
 let T = localStorage.getItem('gw_admin_token') || '';
