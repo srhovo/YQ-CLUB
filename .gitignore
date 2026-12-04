@@ -1,2 +1,6 @@
 # 本地预览分享包（自动生成，勿提交）
 .trae-html-share-packages/
+
+# 本地开发数据库（含测试数据，勿提交）
+dev/.dev.sqlite
+dev/.dev.sqlite-journal

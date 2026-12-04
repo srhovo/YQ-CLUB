@@ -1,0 +1,25 @@
+name = "gw-club-api"
+main = "index.js"
+compatibility_date = "2025-01-01"
+
+# 部署前执行：
+#   npx wrangler d1 create gw-club
+#   把返回的 database_id 填到下面
+#   npx wrangler d1 execute gw-club --remote --file=./schema.sql
+#   npx wrangler secret put ADMIN_USER
+#   npx wrangler secret put ADMIN_PASS
+#   npx wrangler secret put AUTH_SECRET
+#   npx wrangler secret put IP_SALT
+#   npx wrangler deploy
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gw-club"
+database_id = "REPLACE_WITH_YOUR_DATABASE_ID"
+
+[vars]
+# 本地开发用；线上请改用 wrangler secret 覆盖
+ADMIN_USER = "admin"
+
+[observability]
+enabled = true

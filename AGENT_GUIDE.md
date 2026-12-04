@@ -156,9 +156,16 @@ ffmpeg -i input.jpg -q:v 3 /tmp/out.jpg
 ```
 项目根目录/
 ├── index.html              # 网页主体（一般不修改）
+├── admin.html              # 管理后台：改余额、看反馈（需账号）
 ├── data.js                 # 所有内容数据（陪玩/服务/选图/管理层）
+├── worker/                 # 余额与反馈后端（Cloudflare Worker + D1）
+│   ├── index.js            # 接口实现 + VIP 规则
+│   ├── schema.sql          # 表结构
+│   └── wrangler.toml       # 部署配置
+├── dev/                    # 本地开发服务器（仅预览，不部署）
 ├── README.md               # 项目说明
 ├── UPDATE_GUIDE.md         # 小白更新指南
+├── DEPLOY.md               # 后端部署指南
 ├── AGENT_GUIDE.md          # 本文件，AI操作规范
 └── assets/
     ├── club-logo.jpg       # 俱乐部标题图（固定名称）
@@ -187,6 +194,8 @@ ffmpeg -i input.jpg -q:v 3 /tmp/out.jpg
 ```
 
 **禁止在 assets/ 下创建未定义的新目录**，如需新增分类，先在 data.js 中定义，再创建对应目录。
+
+**客户余额、查询码、流水属于隐私数据，只能存在 D1 数据库**。禁止写入 data.js、assets/、任何前端文件或本仓库的其他位置——仓库是公开的，提交即泄露。
 
 ---
 

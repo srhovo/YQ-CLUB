@@ -17,7 +17,7 @@
 window.APP_DATA = {
 
   /* 更新日期（页面会展示） */
-  updateDate: '2026-11-27',
+  updateDate: '2026-12-04',
 
   /* 俱乐部标题图（图片形式展示）
      直接把图片命名为 assets/club-logo.png 上传即可自动生效（也支持 club-title.png / club.png，

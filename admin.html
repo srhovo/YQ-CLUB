@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GW-CLUB · 管理后台</title>
+<style>
+  :root{
+    --bg:#F6F4F0;--surface:#FFF;--ink:#26231E;--ink-2:#6F6A62;--ink-3:#A9A39A;
+    --line:#ECE7E0;--accent:#2E8B7A;--accent-strong:#1F6E60;--accent-soft:#E7F1ED;
+    --pink:#C24A6B;--pink-soft:#F3DDE3;--radius:14px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:'Noto Sans SC',system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;font-size:14px;line-height:1.5}
+  button,input,select,textarea{font-family:inherit;font-size:14px}
+  button{cursor:pointer}
+  .wrap{max-width:860px;margin:0 auto;padding:22px 18px 60px}
+  .top{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+  .top h1{font-size:19px;margin:0;font-weight:700}
+  .top .who{font-size:12px;color:var(--ink-3);margin-left:auto}
+  .top button{background:none;border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12px;color:var(--ink-2)}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+  .login{max-width:340px;margin:12vh auto 0}
+  .login h2{margin:0 0 4px;font-size:18px}
+  .login p{margin:0 0 18px;font-size:12.5px;color:var(--ink-3)}
+  .f{margin-bottom:12px}
+  .f label{display:block;font-size:12px;color:var(--ink-2);margin-bottom:6px}
+  .f input,.f select,.f textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#FCFBF9;color:var(--ink)}
+  .f input:focus,.f select:focus,.f textarea:focus{outline:none;border-color:var(--accent);background:#fff}
+  .btn{width:100%;border:none;border-radius:10px;padding:11px;background:var(--accent);color:#fff;font-weight:600}
+  .btn:disabled{opacity:.55}
+  .tabs{display:flex;gap:8px;margin-bottom:14px}
+  .tabs button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 16px;font-size:13px;color:var(--ink-2)}
+  .tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  .toolbar{display:flex;gap:8px;margin-bottom:12px}
+  .toolbar input{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface)}
+  .toolbar button{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:0 16px;color:var(--ink-2)}
+  .row{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:none}
+  .av{width:38px;height:38px;border-radius:50%;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:var(--pink-soft);color:var(--pink);font-weight:700}
+  .nm{font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px}
+  .vip{font-size:10px;font-weight:600;color:#8A6420;background:#FCEFD2;border-radius:999px;padding:1px 7px}
+  .meta{font-size:11.5px;color:var(--ink-3);margin-top:2px}
+  .bal{margin-left:auto;text-align:right}
+  .bal b{font-size:15px;font-variant-numeric:tabular-nums}
+  .bal span{display:block;font-size:10.5px;color:var(--ink-3)}
+  .act{border:1px solid var(--line);background:#fff;border-radius:9px;padding:6px 12px;font-size:12.5px;color:var(--accent-strong);margin-left:8px}
+  .fb{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:var(--surface)}
+  .fb .h{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  .fb .tag{font-size:10.5px;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent-strong);font-weight:600}
+  .fb .tag.warn{background:var(--pink-soft);color:var(--pink)}
+  .fb .time{margin-left:auto;font-size:11px;color:var(--ink-3)}
+  .fb .body{font-size:13.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word}
+  .fb .foot{display:flex;gap:8px;margin-top:10px;align-items:center}
+  .fb .foot span{font-size:11.5px;color:var(--ink-3)}
+  .fb .foot button{margin-left:auto;border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 10px;font-size:11.5px;color:var(--ink-2)}
+  .mask{position:fixed;inset:0;background:rgba(24,20,16,.45);display:flex;align-items:center;justify-content:center;padding:18px;z-index:50}
+  .modal{width:100%;max-width:380px;background:var(--surface);border-radius:18px;padding:20px}
+  .modal h3{margin:0 0 2px;font-size:17px}
+  .modal .sub{font-size:12px;color:var(--ink-3);margin-bottom:16px}
+  .modal .row2{display:flex;gap:8px}
+  .modal .row2 .btn{background:#fff;border:1px solid var(--line);color:var(--ink-2)}
+  .toast{position:fixed;left:50%;bottom:34px;transform:translate(-50%,14px);background:#26231E;color:#fff;font-size:13px;padding:10px 18px;border-radius:999px;opacity:0;pointer-events:none;transition:.25s;z-index:80}
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+  .empty{text-align:center;color:var(--ink-3);font-size:13px;padding:34px 0}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<div class="toast" id="toast"></div>
+<!-- 部署后把下面这行改成和 index.html 一样的 Worker 地址 -->
+<script>window.GW_API_BASE = window.GW_API_BASE || '';</script>
+<script>
+const API = (window.GW_API_BASE || '').replace(/\/$/, '');
+let T = localStorage.getItem('gw_admin_token') || '';
+let TAB = 'members';
+let Q = '';
+let FBS = 'new';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = n => Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function toast(m) {
+  const t = $('#toast');
+  t.textContent = m; t.classList.add('on');
+  clearTimeout(t._tm); t._tm = setTimeout(() => t.classList.remove('on'), 2200);
+}
+
+async function api(path, opts) {
+  const o = Object.assign({}, opts || {});
+  o.headers = Object.assign({ 'content-type': 'application/json' }, o.headers || {});
+  if (T) o.headers.authorization = 'Bearer ' + T;
+  const r = await fetch(API + path, o);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(d.error || ('请求失败 ' + r.status)); e.status = r.status; throw e; }
+  return d;
+}
+
+/* ---------- 登录 ---------- */
+function renderLogin() {
+  $('#app').innerHTML =
+    '<div class="card login">' +
+      '<h2>管理后台</h2>' +
+      '<p>改余额、看反馈。只有管理员能进。</p>' +
+      '<div class="f"><label>账号</label><input id="u" autocomplete="username"></div>' +
+      '<div class="f"><label>密码</label><input id="p" type="password" autocomplete="current-password"></div>' +
+      '<button class="btn" id="go">登录</button>' +
+    '</div>';
+  const go = async () => {
+    const btn = $('#go');
+    btn.disabled = true; btn.textContent = '登录中…';
+    try {
+      const d = await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ user: $('#u').value.trim(), password: $('#p').value }) });
+      T = d.token; localStorage.setItem('gw_admin_token', T);
+      renderMain();
+    } catch (e) {
+      toast(e.status === 404 ? '接口地址没配置：改 admin.html 顶部的 GW_API_BASE' : e.message);
+      btn.disabled = false; btn.textContent = '登录';
+    }
+  };
+  $('#go').addEventListener('click', go);
+  $('#p').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+}
+
+/* ---------- 主界面 ---------- */
+function renderMain() {
+  $('#app').innerHTML =
+    '<div class="top"><h1>管理后台</h1><span class="who">已登录</span><button id="out">退出</button></div>' +
+    '<div class="tabs"><button data-t="members" class="' + (TAB === 'members' ? 'on' : '') + '">会员余额</button>' +
+      '<button data-t="feedback" class="' + (TAB === 'feedback' ? 'on' : '') + '">意见反馈</button></div>' +
+    '<div id="pane"></div>';
+
+  $('#out').addEventListener('click', () => {
+    T = ''; localStorage.removeItem('gw_admin_token'); renderLogin();
+  });
+  document.querySelectorAll('.tabs button').forEach(b => {
+    b.addEventListener('click', () => { TAB = b.dataset.t; renderMain(); });
+  });
+  if (TAB === 'members') renderMembers(); else renderFeedback();
+}
+
+/* ---------- 会员 ---------- */
+async function renderMembers() {
+  $('#pane').innerHTML =
+    '<div class="toolbar"><input id="q" placeholder="搜昵称或查询码" value="' + esc(Q) + '"><button id="rf">刷新</button></div>' +
+    '<div class="card" id="list"><div class="empty">加载中…</div></div>';
+
+  $('#rf').addEventListener('click', renderMembers);
+  $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { Q = e.target.value.trim(); renderMembers(); } });
+  $('#q').addEventListener('input', e => { Q = e.target.value.trim(); });
+
+  try {
+    const d = await api('/api/admin/members?q=' + encodeURIComponent(Q));
+    const list = $('#list');
+    if (!d.items.length) { list.innerHTML = '<div class="empty">没有匹配的会员</div>'; return; }
+    list.innerHTML = d.items.map(m =>
+      '<div class="row">' +
+        '<div class="av">' + esc(m.nickname.charAt(0)) + '</div>' +
+        '<div><div class="nm">' + esc(m.nickname) + '<span class="vip">V' + m.vip.level + ' ' + esc(m.vip.name) + '</span></div>' +
+          '<div class="meta">查询码 ' + esc(m.code) + ' · 累计充值 ¥' + money(m.totalRecharge) + '</div></div>' +
+        '<div class="bal"><b>¥' + money(m.balance) + '</b><span>可用余额</span></div>' +
+        '<button class="act" data-id="' + m.id + '" data-name="' + esc(m.nickname) + '" data-bal="' + m.balance + '">调整</button>' +
+      '</div>').join('');
+    list.querySelectorAll('.act').forEach(b => {
+      b.addEventListener('click', () => openAdjust(Number(b.dataset.id), b.dataset.name, Number(b.dataset.bal)));
+    });
+  } catch (e) {
+    if (e.status === 401) { T = ''; localStorage.removeItem('gw_admin_token'); return renderLogin(); }
+    $('#list').innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+  }
+}
+
+function openAdjust(id, name, bal) {
+  const mask = document.createElement('div');
+  mask.className = 'mask';
+  mask.innerHTML =
+    '<div class="modal">' +
+      '<h3>' + esc(name) + '</h3>' +
+      '<div class="sub">当前余额 ¥' + money(bal) + '</div>' +
+      '<div class="f"><label>类型</label><select id="ty">' +
+        '<option value="recharge">充值（加钱）</option>' +
+        '<option value="consume">消费（扣钱）</option>' +
+        '<option value="gift">赠送（加钱，计入累计）</option>' +
+        '<option value="adjust">手动调整</option>' +
+      '</select></div>' +
+      '<div class="f"><label>金额（元）</label><input id="am" type="number" inputmode="decimal" placeholder="例如 200"></div>' +
+      '<div class="f"><label>备注（老板能看到）</label><input id="no" maxlength="60" placeholder="例如 微信转账 / 三角洲 3 局"></div>' +
+      '<button class="btn" id="ok">确认提交</button>' +
+      '<div class="row2" style="margin-top:8px"><button class="btn" id="cc">取消</button></div>' +
+    '</div>';
+  document.body.appendChild(mask);
+  mask.addEventListener('click', e => { if (e.target === mask) mask.remove(); });
+  $('#cc').addEventListener('click', () => mask.remove());
+
+  $('#ok').addEventListener('click', async () => {
+    const amount = Number($('#am').value);
+    if (!amount) return toast('填一个金额');
+    const btn = $('#ok');
+    btn.disabled = true; btn.textContent = '提交中…';
+    try {
+      const d = await api('/api/admin/tx', { method: 'POST', body: JSON.stringify({
+        memberId: id, amount, type: $('#ty').value, note: $('#no').value.trim()
+      }) });
+      mask.remove();
+      toast('已更新，余额 ¥' + money(d.member.balance));
+      renderMembers();
+    } catch (e) {
+      toast(e.message);
+      btn.disabled = false; btn.textContent = '确认提交';
+    }
+  });
+}
+
+/* ---------- 反馈 ---------- */
+async function renderFeedback() {
+  const tabs = [['new', '未读'], ['read', '已读'], ['done', '已处理'], ['all', '全部']];
+  $('#pane').innerHTML =
+    '<div class="tabs" style="margin-bottom:12px">' + tabs.map(t =>
+      '<button data-s="' + t[0] + '" class="' + (FBS === t[0] ? 'on' : '') + '" style="font-size:12px;padding:6px 13px">' + t[1] + '</button>'
+    ).join('') + '</div><div id="fbl"><div class="empty">加载中…</div></div>';
+
+  $('#pane').querySelectorAll('[data-s]').forEach(b => {
+    b.addEventListener('click', () => { FBS = b.dataset.s; renderFeedback(); });
+  });
+
+  try {
+    const d = await api('/api/admin/feedback?status=' + FBS);
+    const box = $('#fbl');
+    if (!d.items.length) { box.innerHTML = '<div class="empty">这里还没有内容</div>'; return; }
+    const TY = { club: '对团的建议', companion: '投诉陪玩', other: '其他' };
+    box.innerHTML = d.items.map(f =>
+      '<div class="fb">' +
+        '<div class="h"><span class="tag' + (f.type === 'companion' ? ' warn' : '') + '">' + (TY[f.type] || f.type) + '</span>' +
+          (f.status === 'new' ? '<span class="tag" style="background:#FCEFD2;color:#8A6420">未读</span>' : '') +
+          '<span class="time">' + esc((f.created_at || '').slice(0, 16)) + '</span></div>' +
+        '<div class="body">' + esc(f.content) + '</div>' +
+        '<div class="foot"><span>' + (f.target ? '涉及 ' + esc(f.target) : '未指定陪玩') +
+          (f.contact ? ' · 联系 ' + esc(f.contact) : ' · 未留联系方式') + '</span>' +
+          (f.status !== 'done' ? '<button data-id="' + f.id + '" data-to="done">标记已处理</button>' :
+            '<button data-id="' + f.id + '" data-to="read">重新打开</button>') +
+        '</div>' +
+      '</div>').join('');
+    box.querySelectorAll('button[data-to]').forEach(b => {
+      b.addEventListener('click', async () => {
+        try {
+          await api('/api/admin/feedback/' + b.dataset.id + '/status', { method: 'POST', body: JSON.stringify({ status: b.dataset.to }) });
+          toast('已更新');
+          renderFeedback();
+        } catch (e) { toast(e.message); }
+      });
+    });
+  } catch (e) {
+    if (e.status === 401) { T = ''; localStorage.removeItem('gw_admin_token'); return renderLogin(); }
+    $('#fbl').innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+  }
+}
+
+/* ---------- 启动 ---------- */
+if (T) renderMain(); else renderLogin();
+</script>
+</body>
+</html>
