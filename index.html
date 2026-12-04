@@ -1181,7 +1181,8 @@ const fmtTime = s => (s ? String(s).slice(5, 16) : '—');
 function apiHint(e) {
   const local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) || location.protocol === 'file:';
   if (!GW_API && !local) {
-    return '余额服务还没接上：把 index.html 里的 window.GW_API_BASE 改成 Worker 地址就能用';
+    console.warn('[YQ-CLUB] window.GW_API_BASE 还没配，余额接口不可用。配置方法见 DEPLOY.md');
+    return '余额查询正在开通中，急用可以直接找任意一位管理';
   }
   return (e && e.message) || '网络异常，请稍后再试';
 }
