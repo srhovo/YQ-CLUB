@@ -12,8 +12,19 @@
      GET  /api/admin/feedback    Bearer <admin>?status       → { items }
      POST /api/admin/feedback/:id/status  Bearer <admin>{ status }
      GET  /api/tiers             档位表（公开，前端与管理端共用同一份规则）
-     GET  /api/admin/pb/status   云陪玩对接状态（是否配好密钥 / 已登记哪些 path）
-     POST /api/admin/pb/probe    { path, params } 透传一次调用，用来核对文档
+
+   云陪玩镜像（平台只读，单向同步）：
+     GET  /api/me/bill           Bearer <token>?limit   → 充值+划卡消费合并账单
+     GET  /api/admin/pb/status   Bearer <admin>         → 配置/配额/最近同步
+     GET  /api/admin/pb/search   Bearer <admin>?keyword → 实时搜平台会员（用于绑定）
+     POST /api/admin/pb/link     Bearer <admin>{ memberId, platformMemberId }
+     POST /api/admin/pb/unlink   Bearer <admin>{ memberId }
+     POST /api/admin/pb/sync     Bearer <admin>{ backfillDays? }  立即同步
+     GET  /api/admin/pb/logs     Bearer <admin>         → 最近同步记录
+     GET  /api/admin/pb/overview Bearer <admin>?start&end → 平台统计总览
+     POST /api/admin/pb/probe    { path, data }         透传一次调用，用来核对文档
+
+   定时：Cron 每 10 分钟跑一轮增量（wrangler.toml 的 [triggers]）。
 
    环境变量（wrangler secret put）：
      ADMIN_USER   管理端账号
@@ -25,7 +36,8 @@
      PB_BASE      可选，默认 https://api.peibanyun.com/v1/open/gateway
    ============================================================ */
 
-import { pbCall, pbMissing, pbOk, PATHS } from './peibanyun.js';
+import { pbCall, pbMissing, PATHS, pbOverview, ymd, ymdhms, daysAgo } from './peibanyun.js';
+import { runSync, memberBill, mirrorBalance, callsToday, DAILY_BUDGET } from './sync.js';
 
 /* ---------- 预存档位（金额单位：分）----------
    档位按「累计实际预存」落档（不含赠送），赠送部分只进余额、不进累计。
@@ -158,25 +170,114 @@ async function adminByToken(req, env) {
   } catch { return null; }
 }
 
-function publicMember(m) {
+/* 会员出参。extra 由 enrichMember 预先查好，避免这里再打库 */
+function publicMember(m, extra) {
+  const vipBase = extra?.vipBase ?? m.total_recharge_cents;
+  const mirror = extra?.mirror || null;
   return {
     id: m.id,
     nickname: m.nickname,
     balance: m.balance_cents / 100,
-    totalRecharge: m.total_recharge_cents / 100,
-    vip: vipOf(m.total_recharge_cents),
-    code: m.code
+    totalRecharge: vipBase / 100,
+    vip: vipOf(vipBase),
+    code: m.code,
+    platform: mirror ? {
+      bound: true,
+      id: mirror.member_id,
+      nickname: mirror.nickname,
+      balance: mirror.balance_cents / 100,
+      discount: mirror.discount,
+      level: mirror.level,
+      status: mirror.status,
+      syncedAt: mirror.synced_at,
+      rechargeSum: (extra.platformRecharge ?? 0) / 100
+    } : { bound: false }
   };
+}
+
+/* 一次性把「平台镜像余额 + VIP 累计口径」算好
+   VIP 累计口径：绑了平台 = 历史基数 + 平台已充值单合计（准确、自动）
+                没绑平台 = 本地记账累计（沿用旧逻辑）
+   批量版：列表页一次查完，避免 N+1 */
+async function enrichMany(env, list) {
+  const out = new Map();
+  if (!list.length) return out;
+
+  const ids = list.map(m => m.id);
+  const ph = ids.map(() => '?').join(',');
+
+  const links = await env.DB.prepare(
+    `SELECT l.member_id AS local_id, l.platform_member_id, l.platform_nickname,
+            p.nickname AS p_nick, p.balance_cents AS p_bal, p.discount AS p_disc,
+            p.level AS p_lv, p.status AS p_st, p.synced_at AS p_syn
+       FROM platform_links l
+       LEFT JOIN platform_members p ON p.member_id = l.platform_member_id
+      WHERE l.member_id IN (${ph})`
+  ).bind(...ids).all();
+
+  const linkRows = links.results || [];
+  const pmap = new Map(linkRows.map(r => [Number(r.local_id), r]));
+
+  /* 平台充值合计（按平台会员 ID 分组） */
+  const pids = linkRows.map(r => Number(r.platform_member_id)).filter(Boolean);
+  const sums = new Map();
+  if (pids.length) {
+    const r = await env.DB.prepare(
+      `SELECT member_id, COALESCE(SUM(amount_cents),0) AS s, COUNT(*) AS c
+         FROM platform_recharges
+        WHERE status = '已充值' AND member_id IN (${pids.map(() => '?').join(',')})
+        GROUP BY member_id`
+    ).bind(...pids).all();
+    for (const row of r.results || []) sums.set(Number(row.member_id), { s: Number(row.s) || 0, c: Number(row.c) || 0 });
+  }
+
+  for (const m of list) {
+    const lr = pmap.get(m.id);
+    if (!lr) {
+      out.set(m.id, { mirror: null, vipBase: m.total_recharge_cents, platformRecharge: 0 });
+      continue;
+    }
+    const agg = sums.get(Number(lr.platform_member_id)) || { s: 0, c: 0 };
+    let vipBase = (m.baseline_recharge_cents || 0) + agg.s;
+    if (!agg.c) vipBase = Math.max(vipBase, m.total_recharge_cents);
+
+    out.set(m.id, {
+      mirror: {
+        member_id: lr.platform_member_id,
+        nickname: lr.p_nick ?? lr.platform_nickname,
+        balance_cents: Number(lr.p_bal) || 0,
+        discount: lr.p_disc,
+        level: lr.p_lv,
+        status: lr.p_st,
+        synced_at: lr.p_syn
+      },
+      vipBase,
+      platformRecharge: agg.s
+    });
+  }
+  return out;
+}
+
+async function enrichMember(env, m) {
+  const map = await enrichMany(env, [m]);
+  return map.get(m.id) || { mirror: null, vipBase: m.total_recharge_cents, platformRecharge: 0 };
 }
 
 /* ---------- 主入口 ---------- */
 export default {
-  async fetch(request, env) {
-    return handle(request, env);
+  async fetch(request, env, ctx) {
+    return handle(request, env, ctx);
+  },
+
+  /* Cron：每 10 分钟一轮增量。失败只记日志，不影响下次触发 */
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(
+      runSync(env, { kind: 'auto' }).catch(e => console.error('[pb-sync]', e.message))
+    );
   }
 };
 
-export async function handle(req, env) {
+export async function handle(req, env, ctx) {
   const url = new URL(req.url);
   const p = url.pathname;
 
@@ -213,14 +314,62 @@ export async function handle(req, env) {
 
       const m = await env.DB.prepare('SELECT * FROM members WHERE code = ?').bind(c).first();
       if (!m) return fail('查询码不存在，请联系客服', 404);
-      return ok({ token: m.token, member: publicMember(m) });
+      return ok({ token: m.token, member: publicMember(m, await enrichMember(env, m)) });
     }
 
     /* ---- 我的 ---- */
     if (p === '/api/me' && req.method === 'GET') {
       const m = await memberByToken(req, env);
       if (!m) return fail('登录已失效，请重新输入查询码', 401);
-      return ok({ member: publicMember(m) });
+      return ok({ member: publicMember(m, await enrichMember(env, m)) });
+    }
+
+    /* ---- 我的账单：平台充值 + 划卡消费，按时间倒序 ---- */
+    if (p === '/api/me/bill' && req.method === 'GET') {
+      const m = await memberByToken(req, env);
+      if (!m) return fail('登录已失效，请重新输入查询码', 401);
+
+      const limit = Math.min(Number(url.searchParams.get('limit')) || 60, 200);
+      const bill = await memberBill(env, m.id, m.nickname, limit);
+      const mirror = await mirrorBalance(env, m.id);
+
+      if (!bill) {
+        /* 没绑平台：退回本地记账流水，前端无感 */
+        const r = await env.DB.prepare(
+          'SELECT * FROM transactions WHERE member_id = ? ORDER BY id DESC LIMIT ?'
+        ).bind(m.id, limit).all();
+        return ok({
+          source: 'local',
+          bound: false,
+          items: (r.results || []).map(t => ({
+            src: 'local',
+            id: t.id,
+            type: t.type,
+            amount: t.amount_cents / 100,
+            note: t.note,
+            at: t.created_at
+          })),
+          syncedAt: null
+        });
+      }
+
+      return ok({
+        source: 'platform',
+        bound: true,
+        platformNickname: bill.platformNickname,
+        syncedAt: mirror?.synced_at || null,
+        items: bill.items.map(x => ({
+          src: x.src,                                  // recharge / order
+          id: x.rid,
+          amount: x.amount_cents / 100,                // 充值为正，划卡为负
+          gift: (x.gift_cents || 0) / 100,
+          status: x.status,
+          kind: x.kind,                                // 订单项目（王者荣耀等）
+          playmate: x.playmate,
+          note: x.note,
+          at: x.create_at
+        }))
+      });
     }
 
     /* ---- 我的流水 ---- */
@@ -277,7 +426,9 @@ export async function handle(req, env) {
       const res = q
         ? await env.DB.prepare('SELECT * FROM members WHERE nickname LIKE ? OR code LIKE ? ORDER BY id DESC LIMIT 50').bind(`%${q}%`, `%${q}%`).all()
         : await env.DB.prepare('SELECT * FROM members ORDER BY id DESC LIMIT 50').all();
-      return ok({ items: (res.results || []).map(publicMember) });
+      const list = res.results || [];
+      const em = await enrichMany(env, list);
+      return ok({ items: list.map(m => publicMember(m, em.get(m.id))) });
     }
 
     /* ---- 管理端：充值 / 扣减 ---- */
@@ -324,20 +475,167 @@ export async function handle(req, env) {
       await env.DB.batch(stmts);
 
       const after = await env.DB.prepare('SELECT * FROM members WHERE id = ?').bind(memberId).first();
-      return ok({ member: publicMember(after), giftCents });
+      const linked = await env.DB.prepare('SELECT platform_member_id FROM platform_links WHERE member_id = ?').bind(memberId).first();
+
+      return ok({
+        member: publicMember(after, await enrichMember(env, after)),
+        giftCents,
+        /* 已绑平台的会员，本地余额只是影子，改完会被同步覆盖，这里必须说清楚 */
+        warning: linked
+          ? '该会员已绑定云陪玩，余额以平台为准；这次改的是本地账，下次同步后会被平台数据覆盖'
+          : undefined
+      });
     }
 
     /* ---- 管理端：云陪玩对接状态 ---- */
     if (p === '/api/admin/pb/status' && req.method === 'GET') {
       if (!(await adminByToken(req, env))) return fail('请重新登录', 401);
       const missing = pbMissing(env);
+
+      const [lastLog, linkCnt, memCnt, pmCnt, used] = await Promise.all([
+        env.DB.prepare('SELECT * FROM sync_log ORDER BY id DESC LIMIT 1').first(),
+        env.DB.prepare('SELECT COUNT(*) AS n FROM platform_links').first(),
+        env.DB.prepare('SELECT COUNT(*) AS n FROM members').first(),
+        env.DB.prepare('SELECT COUNT(*) AS n FROM platform_members').first(),
+        callsToday(env)
+      ]);
+
       return ok({
         configured: missing.length === 0,
         missing,
         base: env.PB_BASE || 'https://api.peibanyun.com/v1/open/gateway',
-        paths: Object.keys(PATHS),
-        needDoc: Object.keys(PATHS).length === 0
+        paths: PATHS,
+        quota: { usedToday: used, dailyBudget: DAILY_BUDGET, perMinute: 60, perDay: 20000 },
+        stats: {
+          localMembers: Number(memCnt?.n) || 0,
+          bound: Number(linkCnt?.n) || 0,
+          mirrored: Number(pmCnt?.n) || 0
+        },
+        lastSync: lastLog ? {
+          at: lastLog.finished_at || lastLog.started_at,
+          kind: lastLog.kind,
+          ok: !!lastLog.ok,
+          calls: lastLog.calls,
+          members: lastLog.members,
+          recharges: lastLog.recharges,
+          orders: lastLog.orders,
+          message: lastLog.message
+        } : null
       });
+    }
+
+    /* ---- 管理端：实时搜平台会员（绑定用，每次只取 20 条省配额） ---- */
+    if (p === '/api/admin/pb/search' && req.method === 'GET') {
+      if (!(await adminByToken(req, env))) return fail('请重新登录', 401);
+      const kw = (url.searchParams.get('keyword') || '').trim();
+      if (!kw) return fail('请输入昵称关键词');
+
+      const d = await pbCall(env, PATHS.memberList, { keyword: kw, page: 1, page_size: 20 });
+      const linked = await env.DB.prepare(
+        'SELECT platform_member_id, member_id FROM platform_links'
+      ).all();
+      const linkedMap = new Map((linked.results || []).map(r => [Number(r.platform_member_id), Number(r.member_id)]));
+
+      return ok({
+        items: (d?.list || []).map(x => ({
+          memberId: Number(x.member_id),
+          nickname: x.nickname,
+          balance: (Number(x.balance) || 0),
+          level: x.level,
+          discount: x.discount,
+          responsible: x.responsible,
+          status: x.status,
+          wxBound: !!Number(x.wx_bound),
+          linkedTo: linkedMap.get(Number(x.member_id)) || null
+        }))
+      });
+    }
+
+    /* ---- 管理端：绑定本地会员 ↔ 平台会员 ---- */
+    if (p === '/api/admin/pb/link' && req.method === 'POST') {
+      const admin = await adminByToken(req, env);
+      if (!admin) return fail('请重新登录', 401);
+
+      const b = await req.json().catch(() => ({}));
+      const memberId = Number(b.memberId);
+      const pid = Number(b.platformMemberId);
+      if (!memberId || !pid) return fail('参数不完整');
+
+      const m = await env.DB.prepare('SELECT * FROM members WHERE id = ?').bind(memberId).first();
+      if (!m) return fail('本地会员不存在', 404);
+
+      const busy = await env.DB.prepare('SELECT * FROM platform_links WHERE platform_member_id = ?').bind(pid).first();
+      if (busy && Number(busy.member_id) !== memberId) return fail('这个平台账号已经绑给别的会员了', 409);
+
+      /* 平台侧还没同步到就先拉一次详情，保证绑上去的是真实存在的号 */
+      let pm = await env.DB.prepare('SELECT * FROM platform_members WHERE member_id = ?').bind(pid).first();
+      if (!pm) {
+        const d = await pbCall(env, PATHS.memberDetail, { member_id: pid });
+        if (!d) return fail('平台上找不到这个会员', 404);
+        await env.DB.prepare(
+          `INSERT INTO platform_members(member_id,nickname,level,balance_cents,discount,responsible,status,remark,wx_bound,created_at,synced_at)
+           VALUES(?,?,?,?,?,?,?,?,?,?,datetime('now'))
+           ON CONFLICT(member_id) DO UPDATE SET nickname=excluded.nickname, balance_cents=excluded.balance_cents, synced_at=excluded.synced_at`
+        ).bind(
+          pid, d.nickname ?? null, d.level ?? null,
+          Math.round((Number(d.balance) || 0) * 100), d.discount ?? null,
+          d.responsible ?? null, d.status ?? null, d.remark ?? null, Number(d.wx_bound) || 0, d.create_at ?? null
+        ).run();
+        pm = await env.DB.prepare('SELECT * FROM platform_members WHERE member_id = ?').bind(pid).first();
+      }
+
+      /* 不写 baseline：绑定即切换到「平台账本」口径。
+         平台上的充值记录就是老板真实付过的钱，再叠加本地手工累计会重复计算、
+         把 VIP 顶到虚高档。只有当平台一笔充值都查不到时，enrichMany 才退回本地累计兜底。
+         若确有平台上线前的历史需要计入，管理端可以手动填 baseline_recharge_cents。 */
+
+      await env.DB.prepare(
+        `INSERT INTO platform_links(member_id, platform_member_id, platform_nickname, linked_at, linked_by)
+         VALUES(?,?,?,?,?)
+         ON CONFLICT(member_id) DO UPDATE SET
+           platform_member_id=excluded.platform_member_id,
+           platform_nickname=excluded.platform_nickname,
+           linked_at=excluded.linked_at, linked_by=excluded.linked_by`
+      ).bind(memberId, pid, pm?.nickname ?? null, ymdhms(), admin.u).run();
+
+      return ok({ ok: true, platformNickname: pm?.nickname || null });
+    }
+
+    /* ---- 管理端：解绑 ---- */
+    if (p === '/api/admin/pb/unlink' && req.method === 'POST') {
+      if (!(await adminByToken(req, env))) return fail('请重新登录', 401);
+      const b = await req.json().catch(() => ({}));
+      const memberId = Number(b.memberId);
+      if (!memberId) return fail('参数不完整');
+      await env.DB.prepare('DELETE FROM platform_links WHERE member_id = ?').bind(memberId).run();
+      return ok({ ok: true });
+    }
+
+    /* ---- 管理端：立即同步 ---- */
+    if (p === '/api/admin/pb/sync' && req.method === 'POST') {
+      if (!(await adminByToken(req, env))) return fail('请重新登录', 401);
+      const b = await req.json().catch(() => ({}));
+      const days = Number(b.backfillDays);
+      const backfillDays = Number.isFinite(days) && days > 0 ? Math.min(Math.floor(days), 180) : undefined;
+
+      const r = await runSync(env, { kind: 'manual', backfillDays });
+      return ok(r);
+    }
+
+    /* ---- 管理端：同步日志 ---- */
+    if (p === '/api/admin/pb/logs' && req.method === 'GET') {
+      if (!(await adminByToken(req, env))) return fail('请重新登录', 401);
+      const r = await env.DB.prepare('SELECT * FROM sync_log ORDER BY id DESC LIMIT 30').all();
+      return ok({ items: r.results || [] });
+    }
+
+    /* ---- 管理端：平台统计总览（实时，不落库） ---- */
+    if (p === '/api/admin/pb/overview' && req.method === 'GET') {
+      if (!(await adminByToken(req, env))) return fail('请重新登录', 401);
+      const start = url.searchParams.get('start') || daysAgo(7);
+      const end = url.searchParams.get('end') || ymd();
+      const d = await pbOverview(env, { start, end });
+      return ok({ start, end, data: d });
     }
 
     /* ---- 管理端：透传一次调用，用来核对文档里的 path 和字段 ---- */
@@ -345,13 +643,13 @@ export async function handle(req, env) {
       if (!(await adminByToken(req, env))) return fail('请重新登录', 401);
       const b = await req.json().catch(() => ({}));
       const path = String(b.path || '').slice(0, 200);
-      const params = (b.params && typeof b.params === 'object' && !Array.isArray(b.params)) ? b.params : {};
+      const data = (b.data && typeof b.data === 'object' && !Array.isArray(b.data)) ? b.data : {};
 
       // 防止被当成任意地址的代理：只许调用配置好的那一个网关，且参数不能过大
-      if (JSON.stringify(params).length > 4000) return fail('参数太大了');
+      if (JSON.stringify(data).length > 4000) return fail('参数太大了');
 
-      const r = await pbCall(env, path, params);
-      return ok({ http: r.http, ok: pbOk(r.body), body: r.body });
+      const r = await pbCall(env, path, data);
+      return ok({ ok: true, data: r });
     }
 
     /* ---- 管理端：反馈列表 ---- */
@@ -376,6 +674,7 @@ export async function handle(req, env) {
 
     return fail('接口不存在', 404);
   } catch (e) {
-    return fail(e?.message || '服务异常', 500);
+    /* 云陪玩客户端会带 status（429/502/504），透出去让前端文案更准 */
+    return fail(e?.message || '服务异常', e?.status || 500);
   }
 }

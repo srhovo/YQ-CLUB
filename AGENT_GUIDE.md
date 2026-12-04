@@ -158,11 +158,16 @@ ffmpeg -i input.jpg -q:v 3 /tmp/out.jpg
 ├── index.html              # 网页主体（一般不修改）
 ├── admin.html              # 管理后台：改余额、看反馈（需账号）
 ├── data.js                 # 所有内容数据（陪玩/服务/选图/管理层）
-├── worker/                 # 余额与反馈后端（Cloudflare Worker + D1）
+├── worker/                 # 后端（Cloudflare Worker + D1）
 │   ├── index.js            # 接口实现 + VIP 规则
-│   ├── schema.sql          # 表结构
-│   └── wrangler.toml       # 部署配置
+│   ├── peibanyun.js        # 云陪玩网关客户端（11 个只读接口）
+│   ├── sync.js             # 平台 → D1 单向同步 + 配额闸门
+│   ├── schema.sql          # 表结构（含平台镜像表）
+│   ├── upgrade-2026-12.sql # 旧库补列脚本
+│   └── wrangler.toml       # 部署配置 + 定时任务
 ├── dev/                    # 本地开发服务器（仅预览，不部署）
+│   ├── dev-server.mjs      # Node sqlite 模拟 D1
+│   └── pb-mock.mjs         # 云陪玩 mock 网关（120 会员假数据）
 ├── README.md               # 项目说明
 ├── UPDATE_GUIDE.md         # 小白更新指南
 ├── DEPLOY.md               # 后端部署指南

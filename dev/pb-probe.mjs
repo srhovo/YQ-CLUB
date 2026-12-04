@@ -52,7 +52,8 @@ for (const a of argv) {
 }
 
 const base = process.env.PB_BASE || 'https://api.peibanyun.com/v1/open/gateway';
-const body = { path, ...params };
+/* 网关规定的格式就是 { path, data }，不是把参数平铺在顶层 */
+const body = { path, data: params };
 
 console.log('POST ' + base);
 console.log('path = ' + path + (Object.keys(params).length ? '  参数 = ' + JSON.stringify(params) : ''));

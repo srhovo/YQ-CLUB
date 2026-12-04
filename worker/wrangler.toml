@@ -2,14 +2,15 @@ name = "gw-club-api"
 main = "index.js"
 compatibility_date = "2025-01-01"
 
-# 部署前执行：
+# 部署前执行（把 REPLACE_WITH_YOUR_DATABASE_ID 换掉）：
 #   npx wrangler d1 create gw-club
-#   把返回的 database_id 填到下面
 #   npx wrangler d1 execute gw-club --remote --file=./schema.sql
 #   npx wrangler secret put ADMIN_USER
 #   npx wrangler secret put ADMIN_PASS
 #   npx wrangler secret put AUTH_SECRET
 #   npx wrangler secret put IP_SALT
+#   npx wrangler secret put PB_APP_KEY      # 云陪玩 appkey
+#   npx wrangler secret put PB_APP_SECRET   # 云陪玩 appsecret
 #   npx wrangler deploy
 
 [[d1_databases]]
@@ -20,6 +21,11 @@ database_id = "REPLACE_WITH_YOUR_DATABASE_ID"
 [vars]
 # 本地开发用；线上请改用 wrangler secret 覆盖
 ADMIN_USER = "admin"
+
+# 每 10 分钟同步一次云陪玩（会员余额 + 充值单 + 订单增量）
+# 免费额度够用：500 人规模约 7 次/轮 ≈ 1000 次/天，平台上限 2 万次/天
+[triggers]
+crons = ["*/10 * * * *"]
 
 [observability]
 enabled = true

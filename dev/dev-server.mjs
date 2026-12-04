@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { handle } from '../worker/index.js';
+import { gateway } from './pb-mock.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -54,6 +55,13 @@ class D1Mock {
 const db = new DatabaseSync(path.join(__dirname, '.dev.sqlite'));
 db.exec(fs.readFileSync(path.join(ROOT, 'worker', 'schema.sql'), 'utf8'));
 
+/* 老库补列：schema.sql 的 CREATE TABLE IF NOT EXISTS 不会给已存在的表加字段 */
+function ensureColumn(table, col, ddl) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name);
+  if (!cols.includes(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+}
+ensureColumn('members', 'baseline_recharge_cents', 'baseline_recharge_cents INTEGER NOT NULL DEFAULT 0');
+
 const seed = (nickname, code, token, balance, total, tx = []) => {
   const exists = db.prepare('SELECT id FROM members WHERE code = ?').get(code);
   if (exists) return exists.id;
@@ -90,17 +98,25 @@ seed('七月', '100003', 'dev_token_qiyue_00000000000000003', 0, 0, []);
 
 db.prepare('INSERT OR REPLACE INTO settings(k, v) VALUES(?, ?)').run('seeded', '1');
 
+/* 没配真实密钥时，走本地 mock 网关，保证整条链路可演示；
+   一旦设置了 PB_APP_KEY，就自动切到真实云陪玩（PB_BASE 留空即官方地址） */
+const useMock = !process.env.PB_APP_KEY;
+
 const env = {
   DB: new D1Mock(db),
   ADMIN_USER: 'admin',
   ADMIN_PASS: 'gwclub2026',
   AUTH_SECRET: 'dev-only-secret-change-me-in-production',
   IP_SALT: 'dev-only-salt',
-  /* 本地要试云陪玩对接时：PB_APP_KEY=xxx PB_APP_SECRET=xxx node --experimental-sqlite dev/dev-server.mjs
-     密钥只走环境变量，不要写进这个文件 */
-  PB_APP_KEY: process.env.PB_APP_KEY || '',
-  PB_APP_SECRET: process.env.PB_APP_SECRET || '',
-  PB_BASE: process.env.PB_BASE || ''
+  PB_APP_KEY: process.env.PB_APP_KEY || (useMock ? 'mock_key' : ''),
+  PB_APP_SECRET: process.env.PB_APP_SECRET || (useMock ? 'mock_secret' : ''),
+  PB_BASE: process.env.PB_BASE || (useMock ? `http://127.0.0.1:${PORT}/mock-gateway` : '')
+};
+
+/* Worker 里的 waitUntil：本地直接吞掉 Promise，只打日志 */
+const ctx = {
+  waitUntil(p) { Promise.resolve(p).catch(e => console.error('[waitUntil]', e?.message || e)); },
+  passThroughOnException() {}
 };
 
 /* ---------- 静态文件 ---------- */
@@ -131,6 +147,26 @@ function serveStatic(req, res) {
 /* ---------- 请求分发 ---------- */
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
+
+  /* ---- 本地 mock 网关：模拟云陪玩的单入口 + 密钥头 + code 语义 ---- */
+  if (url.pathname === '/mock-gateway') {
+    if (req.method !== 'POST') { res.writeHead(405).end('POST only'); return; }
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+    try {
+      if (!req.headers['x-app-key'] || !req.headers['x-app-secret']) {
+        res.end(JSON.stringify({ code: 401, message: '缺少密钥', request_id: 'mock', data: null }));
+        return;
+      }
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+      res.end(JSON.stringify(gateway(body.path, body.data || {})));
+    } catch (e) {
+      res.end(JSON.stringify({ code: 400, message: '请求体不是合法 JSON：' + e.message, request_id: 'mock', data: null }));
+    }
+    return;
+  }
+
   if (!url.pathname.startsWith('/api/')) return serveStatic(req, res);
 
   try {
@@ -146,7 +182,7 @@ const server = http.createServer(async (req, res) => {
       body = Buffer.concat(chunks);
     }
     const request = new Request(url.href, { method: req.method, headers, body, duplex: 'half' });
-    const response = await handle(request, env);
+    const response = await handle(request, env, ctx);
     const buf = Buffer.from(await response.arrayBuffer());
     const outHeaders = {};
     response.headers.forEach((v, k) => { outHeaders[k] = v; });

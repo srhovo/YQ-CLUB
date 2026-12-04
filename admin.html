@@ -35,16 +35,24 @@
   .toolbar{display:flex;gap:8px;margin-bottom:12px}
   .toolbar input{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface)}
   .toolbar button{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:0 16px;color:var(--ink-2)}
-  .row{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--line)}
+  .row{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--line)}
   .row:last-child{border-bottom:none}
+  .row .acts{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end;margin-top:-4px}
+  .row .acts .act{margin-left:0}
   .av{width:38px;height:38px;border-radius:50%;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:var(--pink-soft);color:var(--pink);font-weight:700}
-  .nm{font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px}
+  .nm{font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
   .vip{font-size:10px;font-weight:600;color:#8A6420;background:#FCEFD2;border-radius:999px;padding:1px 7px}
+  .pill{font-size:10px;font-weight:600;color:var(--accent-strong);background:var(--accent-soft);border-radius:999px;padding:1px 7px}
+  .pill.off{color:var(--ink-3);background:#F2F0EC}
   .meta{font-size:11.5px;color:var(--ink-3);margin-top:2px}
-  .bal{margin-left:auto;text-align:right}
+  .meta.plat{color:var(--accent-strong);font-variant-numeric:tabular-nums}
+  .meta.plat.off{color:var(--ink-3)}
+  .bal{text-align:right}
   .bal b{font-size:15px;font-variant-numeric:tabular-nums}
   .bal span{display:block;font-size:10.5px;color:var(--ink-3)}
-  .act{border:1px solid var(--line);background:#fff;border-radius:9px;padding:6px 12px;font-size:12.5px;color:var(--accent-strong);margin-left:8px}
+  .act{border:1px solid var(--line);background:#fff;border-radius:9px;padding:6px 12px;font-size:12.5px;color:var(--accent-strong);white-space:nowrap}
+  .act.mut{color:var(--ink-2)}
+  .act.danger{color:var(--pink)}
   .fb{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:var(--surface)}
   .fb .h{display:flex;align-items:center;gap:8px;margin-bottom:6px}
   .fb .tag{font-size:10.5px;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent-strong);font-weight:600}
@@ -68,6 +76,26 @@
   .toast{position:fixed;left:50%;bottom:34px;transform:translate(-50%,14px);background:#26231E;color:#fff;font-size:13px;padding:10px 18px;border-radius:999px;opacity:0;pointer-events:none;transition:.25s;z-index:80}
   .toast.on{opacity:1;transform:translate(-50%,0)}
   .empty{text-align:center;color:var(--ink-3);font-size:13px;padding:34px 0}
+
+  /* 数据同步面板 */
+  .stat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 4px}
+  .stat div{background:#F7F5F1;border-radius:10px;padding:10px 12px}
+  .stat b{display:block;font-size:16px;font-variant-numeric:tabular-nums}
+  .stat span{font-size:11px;color:var(--ink-3)}
+  .bar{height:6px;background:#EFEBE5;border-radius:999px;overflow:hidden;margin:10px 0 4px}
+  .bar i{display:block;height:100%;background:var(--accent);border-radius:999px}
+  .hintline{font-size:11.5px;color:var(--ink-3);line-height:1.6}
+  .logline{display:flex;gap:8px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line);font-size:12px;flex-wrap:wrap}
+  .logline:last-child{border-bottom:none}
+  .logline .t{color:var(--ink-3);font-variant-numeric:tabular-nums}
+  .logline .ok{color:var(--accent-strong);font-weight:600}
+  .logline .no{color:var(--pink);font-weight:600}
+  .logline .m{flex:1;min-width:120px;color:var(--ink-2)}
+  .pick{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+  .pick:last-child{border-bottom:none}
+  .pick .info{flex:1;min-width:0}
+  .pick .nm{font-size:13px}
+  .pick .sub{font-size:11px;color:var(--ink-3)}
 </style>
 </head>
 <body>
@@ -86,6 +114,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = n => Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const moneyShort = n => { const v = Number(n || 0); return Number.isInteger(v) ? v.toLocaleString('zh-CN') : money(v); };
+const fmtTime = s => (s ? String(s).slice(5, 16) : '—');
 
 /* 档位表由后端 /api/tiers 下发，前端不重复写一份规则，改价改档只改 worker */
 let TIERS = [];
@@ -99,10 +128,10 @@ const tierOf = yuan => {
 };
 const perksText = t => (t && t.perks && t.perks.length) ? t.perks.join(' · ') : '';
 
-function toast(m) {
+function toast(m, ms) {
   const t = $('#toast');
   t.textContent = m; t.classList.add('on');
-  clearTimeout(t._tm); t._tm = setTimeout(() => t.classList.remove('on'), 2200);
+  clearTimeout(t._tm); t._tm = setTimeout(() => t.classList.remove('on'), ms || 2200);
 }
 
 async function api(path, opts) {
@@ -146,6 +175,7 @@ function renderMain() {
   $('#app').innerHTML =
     '<div class="top"><h1>管理后台</h1><span class="who">已登录</span><button id="out">退出</button></div>' +
     '<div class="tabs"><button data-t="members" class="' + (TAB === 'members' ? 'on' : '') + '">会员余额</button>' +
+      '<button data-t="sync" class="' + (TAB === 'sync' ? 'on' : '') + '">数据同步</button>' +
       '<button data-t="feedback" class="' + (TAB === 'feedback' ? 'on' : '') + '">意见反馈</button></div>' +
     '<div id="pane"></div>';
 
@@ -155,7 +185,9 @@ function renderMain() {
   document.querySelectorAll('.tabs button').forEach(b => {
     b.addEventListener('click', () => { TAB = b.dataset.t; renderMain(); });
   });
-  if (TAB === 'members') renderMembers(); else renderFeedback();
+  if (TAB === 'members') renderMembers();
+  else if (TAB === 'sync') renderSync();
+  else renderFeedback();
 }
 
 /* ---------- 会员 ---------- */
@@ -173,17 +205,41 @@ async function renderMembers() {
     const d = await api('/api/admin/members?q=' + encodeURIComponent(Q));
     const list = $('#list');
     if (!d.items.length) { list.innerHTML = '<div class="empty">没有匹配的会员</div>'; return; }
-    list.innerHTML = d.items.map(m =>
-      '<div class="row">' +
-        '<div class="av">' + esc(m.nickname.charAt(0)) + '</div>' +
-        '<div><div class="nm">' + esc(m.nickname) +
-          (m.vip.level > 0 ? '<span class="vip">' + esc(m.vip.name) + '</span>' : '') + '</div>' +
-          '<div class="meta">查询码 ' + esc(m.code) + ' · 累计预存 ¥' + money(m.totalRecharge) + '</div></div>' +
-        '<div class="bal"><b>¥' + money(m.balance) + '</b><span>可用余额</span></div>' +
-        '<button class="act" data-id="' + m.id + '" data-name="' + esc(m.nickname) + '" data-bal="' + m.balance + '" data-total="' + m.totalRecharge + '">调整</button>' +
-      '</div>').join('');
-    list.querySelectorAll('.act').forEach(b => {
-      b.addEventListener('click', () => openAdjust(Number(b.dataset.id), b.dataset.name, Number(b.dataset.bal), Number(b.dataset.total)));
+    const byId = new Map(d.items.map(m => [m.id, m]));
+
+    list.innerHTML = d.items.map(m => {
+      const p = m.platform || { bound: false };
+      const shown = p.bound ? p.balance : m.balance;
+      const line = p.bound
+        ? '平台余额 ¥' + money(p.balance) + ' · 平台昵称 ' + esc(p.nickname || '—') + ' · 同步 ' + fmtTime(p.syncedAt)
+        : '未绑定平台账号 · 当前显示本地记账余额';
+
+      return '<div class="row">' +
+        '<div class="av">' + esc((m.nickname || '?').charAt(0)) + '</div>' +
+        '<div>' +
+          '<div class="nm">' + esc(m.nickname) +
+            (m.vip.level > 0 ? '<span class="vip">' + esc(m.vip.name) + '</span>' : '') +
+            (p.bound ? '<span class="pill">已对接</span>' : '') +
+          '</div>' +
+          '<div class="meta">查询码 ' + esc(m.code) + ' · 累计预存 ¥' + money(m.totalRecharge) + '</div>' +
+          '<div class="meta plat' + (p.bound ? '' : ' off') + '">' + line + '</div>' +
+        '</div>' +
+        '<div class="bal"><b>¥' + money(shown) + '</b><span>' + (p.bound ? '平台余额' : '本地余额') + '</span></div>' +
+        '<div class="acts">' +
+          '<button class="act mut" data-plat="' + m.id + '">' + (p.bound ? '平台账号' : '绑定平台') + '</button>' +
+          '<button class="act" data-adj="' + m.id + '">调整余额</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+
+    list.querySelectorAll('[data-adj]').forEach(b => {
+      b.addEventListener('click', () => {
+        const m = byId.get(Number(b.dataset.adj));
+        openAdjust(m.id, m.nickname, m.balance, m.totalRecharge);
+      });
+    });
+    list.querySelectorAll('[data-plat]').forEach(b => {
+      b.addEventListener('click', () => openPlatform(byId.get(Number(b.dataset.plat))));
     });
   } catch (e) {
     if (e.status === 401) { T = ''; localStorage.removeItem('gw_admin_token'); return renderLogin(); }
@@ -271,14 +327,193 @@ function openAdjust(id, name, bal, total) {
         autoGift: type === 'recharge' && agw.style.display !== 'none' && $('#ag').checked
       }) });
       mask.remove();
-      toast(d.giftCents ? '已预存，赠送 ¥' + money(d.giftCents / 100) + ' 已入账，余额 ¥' + money(d.member.balance)
-                        : '已更新，余额 ¥' + money(d.member.balance));
+      if (d.warning) {
+        toast('已记录，但' + d.warning, 6000);
+      } else {
+        toast(d.giftCents ? '已预存，赠送 ¥' + money(d.giftCents / 100) + ' 已入账，余额 ¥' + money(d.member.balance)
+                          : '已更新，余额 ¥' + money(d.member.balance));
+      }
       renderMembers();
     } catch (e) {
       toast(e.message);
       btn.disabled = false; btn.textContent = '确认提交';
     }
   });
+}
+
+/* ---------- 平台账号：绑定 / 解绑 / 单点同步 ---------- */
+function openPlatform(m) {
+  const p = m.platform || { bound: false };
+  const mask = document.createElement('div');
+  mask.className = 'mask';
+
+  const head = p.bound
+    ? '<div class="sub">已绑定平台会员 <b>' + esc(p.nickname || '') + '</b>（ID ' + (p.id || '—') + '）<br>' +
+      '余额 ¥' + money(p.balance) + ' · 折扣 ' + esc(p.discount || '—') + ' · ' +
+      (p.status === 'Y' ? '启用中' : '已停用') + ' · 同步于 ' + fmtTime(p.syncedAt) + '</div>'
+    : '<div class="sub">还没有绑定。绑定后，老板端显示的余额与账单直接取平台数据，' +
+      'VIP 档位也按平台累计充值自动算，不用再手工记账。</div>';
+
+  mask.innerHTML =
+    '<div class="modal">' +
+      '<h3>' + esc(m.nickname) + ' · 平台账号</h3>' +
+      head +
+      (p.bound
+        ? '<button class="btn" id="pkresync">立即刷新这个账号</button>' +
+          '<div class="row2" style="margin-top:8px"><button class="btn" id="punlink">解除绑定</button><button class="btn" id="pcancel">关闭</button></div>'
+        : '<div class="f"><label>在平台上搜昵称</label>' +
+            '<div style="display:flex;gap:8px"><input id="pkw" placeholder="例如 小鹿" style="flex:1">' +
+            '<button class="act" id="pgo" style="padding:0 16px">搜索</button></div></div>' +
+          '<div id="plbox" style="max-height:260px;overflow:auto"></div>' +
+          '<div class="row2" style="margin-top:10px"><button class="btn" id="pcancel">关闭</button></div>') +
+    '</div>';
+
+  document.body.appendChild(mask);
+  mask.addEventListener('click', e => { if (e.target === mask) mask.remove(); });
+  $('#pcancel').addEventListener('click', () => mask.remove());
+
+  if (p.bound) {
+    $('#pkresync').addEventListener('click', async () => {
+      const b = $('#pkresync');
+      b.disabled = true; b.textContent = '刷新中…';
+      try {
+        await api('/api/admin/pb/sync', { method: 'POST', body: JSON.stringify({ backfillDays: 30 }) });
+        toast('已刷新');
+        mask.remove();
+        renderMembers();
+      } catch (e) { toast(e.message); b.disabled = false; b.textContent = '立即刷新这个账号'; }
+    });
+
+    $('#punlink').addEventListener('click', async () => {
+      if (!confirm('解除后，老板端会退回显示本地记账余额。确定？')) return;
+      try {
+        await api('/api/admin/pb/unlink', { method: 'POST', body: JSON.stringify({ memberId: m.id }) });
+        toast('已解除绑定');
+        mask.remove();
+        renderMembers();
+      } catch (e) { toast(e.message); }
+    });
+    return;
+  }
+
+  const box = $('#plbox');
+  const search = async () => {
+    const kw = $('#pkw').value.trim();
+    if (!kw) return toast('输入平台昵称');
+    box.innerHTML = '<div class="empty">搜索中…</div>';
+    try {
+      const d = await api('/api/admin/pb/search?keyword=' + encodeURIComponent(kw));
+      if (!d.items.length) { box.innerHTML = '<div class="empty">平台上没有匹配的会员</div>'; return; }
+      box.innerHTML = d.items.map(x =>
+        '<div class="pick">' +
+          '<div class="info">' +
+            '<div class="nm">' + esc(x.nickname) + '</div>' +
+            '<div class="sub">ID ' + x.memberId + ' · 余额 ¥' + money(x.balance) +
+              ' · ' + esc(x.level || '无等级') + ' · ' + (x.status === 'Y' ? '启用' : '停用') +
+              (x.linkedTo ? ' · 已绑给其他会员' : '') + '</div>' +
+          '</div>' +
+          '<button class="act" data-pid="' + x.memberId + '"' + (x.linkedTo && x.linkedTo !== m.id ? ' disabled' : '') + '>' +
+            (x.linkedTo === m.id ? '已绑定' : '绑定') + '</button>' +
+        '</div>'
+      ).join('');
+
+      box.querySelectorAll('[data-pid]').forEach(b => {
+        b.addEventListener('click', async () => {
+          b.disabled = true; b.textContent = '绑定中…';
+          try {
+            await api('/api/admin/pb/link', { method: 'POST', body: JSON.stringify({ memberId: m.id, platformMemberId: Number(b.dataset.pid) }) });
+            toast('绑定成功，正在同步…');
+            await api('/api/admin/pb/sync', { method: 'POST', body: JSON.stringify({ backfillDays: 180 }) }).catch(() => {});
+            mask.remove();
+            renderMembers();
+          } catch (e) { toast(e.message); b.disabled = false; b.textContent = '绑定'; }
+        });
+      });
+    } catch (e) {
+      box.innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+    }
+  };
+  $('#pgo').addEventListener('click', search);
+  $('#pkw').addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
+}
+
+/* ---------- 数据同步 ---------- */
+async function renderSync() {
+  $('#pane').innerHTML = '<div class="card"><div class="empty">加载中…</div></div>';
+  try {
+    const d = await api('/api/admin/pb/status');
+    const logs = await api('/api/admin/pb/logs');
+
+    if (!d.configured) {
+      $('#pane').innerHTML =
+        '<div class="card"><div class="nm" style="margin-bottom:8px">还没配置云陪玩密钥</div>' +
+        '<div class="hintline">Worker 里缺 ' + esc(d.missing.join(' / ')) + '。<br>' +
+        '在 worker 目录执行：<br>' +
+        '<code>npx wrangler secret put PB_APP_KEY</code><br>' +
+        '<code>npx wrangler secret put PB_APP_SECRET</code><br>' +
+        '然后重新 <code>npx wrangler deploy</code>。密钥只存在 Cloudflare，不会进仓库。</div></div>';
+      return;
+    }
+
+    const q = d.quota;
+    const pct = Math.min(100, Math.round(q.usedToday / q.dailyBudget * 100));
+    const last = d.lastSync;
+
+    $('#pane').innerHTML =
+      '<div class="card">' +
+        '<div class="nm">云陪玩 · 单向同步<span class="pill">已连接</span></div>' +
+        '<div class="stat">' +
+          '<div><b>' + d.stats.bound + ' / ' + d.stats.localMembers + '</b><span>已绑定会员</span></div>' +
+          '<div><b>' + d.stats.mirrored + '</b><span>平台会员镜像</span></div>' +
+          '<div><b>' + q.usedToday + '</b><span>今日调用</span></div>' +
+        '</div>' +
+        '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+        '<div class="hintline">今日配额 ' + q.usedToday + ' / ' + q.dailyBudget + ' 次（平台上限 2 万/天、60 次/分钟）。' +
+          '每 10 分钟自动同步一轮，500 人规模约 1000 次/天。</div>' +
+        (last
+          ? '<div class="hintline" style="margin-top:8px">最近一次：' + fmtTime(last.at) + ' ' +
+            (last.ok ? '<b style="color:#1F6E60">成功</b>' : '<b style="color:#C24A6B">失败</b>') +
+            ' · ' + last.calls + ' 次调用 · ' + last.members + ' 会员 / ' + last.recharges + ' 充值 / ' + last.orders + ' 订单' +
+            (last.ok ? '' : '<br>' + esc(last.message)) + '</div>'
+          : '<div class="hintline" style="margin-top:8px">还没有同步过，点下面按钮跑第一轮。</div>') +
+        '<div style="display:flex;gap:8px;margin-top:14px">' +
+          '<button class="btn" id="syncnow" style="flex:1">立即同步</button>' +
+          '<button class="btn" id="syncback" style="flex:1;background:#fff;border:1px solid var(--line);color:var(--accent-strong)">回补 180 天</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card" style="margin-top:12px">' +
+        '<div class="nm" style="margin-bottom:6px">同步记录</div>' +
+        (logs.items.length
+          ? logs.items.map(x =>
+              '<div class="logline">' +
+                '<span class="t">' + fmtTime(x.started_at) + '</span>' +
+                '<span class="' + (x.ok ? 'ok' : 'no') + '">' + (x.ok ? '成功' : '失败') + '</span>' +
+                '<span class="m">' + x.members + ' 会员 / ' + x.recharges + ' 充值 / ' + x.orders + ' 订单' +
+                  (x.ok ? '' : ' · ' + esc(x.message || '')) + '</span>' +
+                '<span class="t">' + x.calls + ' 次</span>' +
+              '</div>').join('')
+          : '<div class="empty">还没有记录</div>') +
+      '</div>';
+
+    const run = async (days, btn) => {
+      btn.disabled = true;
+      const old = btn.textContent;
+      btn.textContent = '同步中…';
+      try {
+        const r = await api('/api/admin/pb/sync', { method: 'POST', body: JSON.stringify(days ? { backfillDays: days } : {}) });
+        toast('同步完成：' + r.members + ' 会员 / ' + r.recharges + ' 充值 / ' + r.orders + ' 订单');
+        renderSync();
+      } catch (e) {
+        toast(e.message);
+        btn.disabled = false; btn.textContent = old;
+      }
+    };
+    $('#syncnow').addEventListener('click', e => run(0, e.currentTarget));
+    $('#syncback').addEventListener('click', e => run(180, e.currentTarget));
+  } catch (e) {
+    if (e.status === 401) { T = ''; localStorage.removeItem('gw_admin_token'); return renderLogin(); }
+    $('#pane').innerHTML = '<div class="card"><div class="empty">' + esc(e.message) + '</div></div>';
+  }
 }
 
 /* ---------- 反馈 ---------- */
