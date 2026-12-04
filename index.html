@@ -706,7 +706,7 @@ function renderClub(){
   if(!el) return;
   const lg = clubLogo();
   el.innerHTML = lg
-    ? `<img class="club-logo" src="${lg}" alt="养成系club" fetchpriority="high" decoding="async">`
+    ? `<img class="club-logo" src="${lg}" alt="养成系club" fetchpriority="high" decoding="async" onerror="if(!this.dataset.r){this.dataset.r='1';this.src='${lg}?r='+Date.now()}">`
     : `<div class="club-eyebrow font-cute">养成系club</div>`;
 }
 
@@ -739,7 +739,10 @@ const MG_ROLE_COUNT = {};
   if(bases.length) ASSET_BASES['mg:'+i] = bases;
 });
 function detectAssets(){
-  const keys = Object.keys(ASSET_BASES);
+  /* data.js 里已经显式写了路径的，不再浪费一批 HEAD 去猜：
+     GitHub Pages 在首屏几十张图并发时偶发 502，少 12 个无用请求能明显降低触发概率 */
+  const keys = Object.keys(ASSET_BASES).filter(k => !(k === 'club' && CLUB.logo));
+  if(!keys.length){ renderClub(); renderManagement(); return; }
   const tasks = keys.map(k => {
     const cands = [];
     (ASSET_BASES[k]||[]).forEach(b => ['png','jpg','jpeg','webp'].forEach(ext => cands.push(b+'.'+ext)));
