@@ -44,7 +44,7 @@ wrangler d1 execute gw-club --remote --file=./schema.sql
 
 看到 `Executed ... commands` 就成功了。
 
-## 4. 设置四个密钥
+## 4. 设置密钥
 
 ```bash
 wrangler secret put ADMIN_USER     # 管理后台账号，比如 admin
@@ -60,6 +60,32 @@ node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"
 ```
 
 > `AUTH_SECRET` 和 `IP_SALT` 不用记，丢了重新设置一次即可（已登录的管理端会失效，重新登录就行）。
+
+### 云陪玩对接（可选，不配也能正常用）
+
+```bash
+wrangler secret put PB_APP_KEY       # pk_ 开头那串
+wrangler secret put PB_APP_SECRET    # sk_ 开头那串
+```
+
+**这两串绝对不能写进 `index.html`、`admin.html`、`data.js` 或任何会被提交的文件。**
+这个仓库是公开的，写进去等于把整店会员数据送人。只能通过 `wrangler secret` 存，
+代码里用 `env.PB_APP_KEY` 读。
+
+配好之后打开 `<你的地址>/api/admin/pb/status`（带上管理端 token）能看到
+`{"configured":true,...}`，说明密钥读到了。
+
+**现在还差接口清单。** 网关只接受 `POST`，body 里用 `path` 指定具体接口，
+鉴权走请求头 `X-App-Key` / `X-App-Secret`——这三点已经实测确认。但
+「有哪些 path、返回什么字段」需要平台文档。拿到文档后：
+
+```bash
+# 在本地先试，不用部署。密钥放 .dev.vars（已 gitignore）或直接传环境变量
+node dev/pb-probe.mjs /文档里写的接口path --page=1 --size=5
+```
+
+能返回正常数据，就把 path 填进 `worker/peibanyun.js` 的 `PATHS`，
+再补几行字段映射即可。`pb-probe.mjs` 不会打印密钥。
 
 ## 5. 部署
 
@@ -88,7 +114,7 @@ wrangler deploy
 
 ## 7. 导入老板名单
 
-每位老板需要：昵称、6 位查询码、成对 token、当前余额、累计充值。
+每位老板需要：昵称、6 位查询码、成对 token、当前余额、累计实际预存（不含赠送）。
 
 字段都是**分**为单位（1280 元 = `128000`）。
 
@@ -108,7 +134,7 @@ VALUES ('小鹿', '100001', '把刚才生成的32位token填这里', 128000, 380
 ```
 
 - `balance_cents` 当前余额
-- `total_recharge_cents` 累计充值（决定 VIP 等级）
+- `total_recharge_cents` 累计实际预存（决定预存档位，赠送金额不计入）
 
 批量导入建议先在 Excel 里整理成上面的 `VALUES` 形式，再一次性执行多条。
 

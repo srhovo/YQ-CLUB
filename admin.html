@@ -60,6 +60,11 @@
   .modal .sub{font-size:12px;color:var(--ink-3);margin-bottom:16px}
   .modal .row2{display:flex;gap:8px}
   .modal .row2 .btn{background:#fff;border:1px solid var(--line);color:var(--ink-2)}
+  .qhint{margin-top:7px;font-size:11.5px;line-height:1.6;color:var(--ink-3);background:#F7F5F1;border-radius:9px;padding:8px 10px}
+  .qhint.on{background:var(--accent-soft);color:var(--accent-strong)}
+  .qhint b{font-weight:600}
+  .ck{display:flex;align-items:flex-start;gap:7px;font-size:12px;color:var(--ink-2);margin:4px 0 12px;line-height:1.5}
+  .ck input{margin-top:2px;flex:0 0 auto}
   .toast{position:fixed;left:50%;bottom:34px;transform:translate(-50%,14px);background:#26231E;color:#fff;font-size:13px;padding:10px 18px;border-radius:999px;opacity:0;pointer-events:none;transition:.25s;z-index:80}
   .toast.on{opacity:1;transform:translate(-50%,0)}
   .empty{text-align:center;color:var(--ink-3);font-size:13px;padding:34px 0}
@@ -80,6 +85,19 @@ let FBS = 'new';
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = n => Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const moneyShort = n => { const v = Number(n || 0); return Number.isInteger(v) ? v.toLocaleString('zh-CN') : money(v); };
+
+/* 档位表由后端 /api/tiers 下发，前端不重复写一份规则，改价改档只改 worker */
+let TIERS = [];
+async function loadTiers() {
+  try { const d = await api('/api/tiers'); TIERS = d.items || []; } catch (e) { TIERS = []; }
+}
+const tierOf = yuan => {
+  let hit = null;
+  for (const t of TIERS) if (t.amount > 0 && Number(yuan) >= t.amount) hit = t;
+  return hit;
+};
+const perksText = t => (t && t.perks && t.perks.length) ? t.perks.join(' · ') : '';
 
 function toast(m) {
   const t = $('#toast');
@@ -142,6 +160,7 @@ function renderMain() {
 
 /* ---------- 会员 ---------- */
 async function renderMembers() {
+  if (!TIERS.length) await loadTiers();
   $('#pane').innerHTML =
     '<div class="toolbar"><input id="q" placeholder="搜昵称或查询码" value="' + esc(Q) + '"><button id="rf">刷新</button></div>' +
     '<div class="card" id="list"><div class="empty">加载中…</div></div>';
@@ -157,13 +176,14 @@ async function renderMembers() {
     list.innerHTML = d.items.map(m =>
       '<div class="row">' +
         '<div class="av">' + esc(m.nickname.charAt(0)) + '</div>' +
-        '<div><div class="nm">' + esc(m.nickname) + '<span class="vip">V' + m.vip.level + ' ' + esc(m.vip.name) + '</span></div>' +
-          '<div class="meta">查询码 ' + esc(m.code) + ' · 累计充值 ¥' + money(m.totalRecharge) + '</div></div>' +
+        '<div><div class="nm">' + esc(m.nickname) +
+          (m.vip.level > 0 ? '<span class="vip">' + esc(m.vip.name) + '</span>' : '') + '</div>' +
+          '<div class="meta">查询码 ' + esc(m.code) + ' · 累计预存 ¥' + money(m.totalRecharge) + '</div></div>' +
         '<div class="bal"><b>¥' + money(m.balance) + '</b><span>可用余额</span></div>' +
-        '<button class="act" data-id="' + m.id + '" data-name="' + esc(m.nickname) + '" data-bal="' + m.balance + '">调整</button>' +
+        '<button class="act" data-id="' + m.id + '" data-name="' + esc(m.nickname) + '" data-bal="' + m.balance + '" data-total="' + m.totalRecharge + '">调整</button>' +
       '</div>').join('');
     list.querySelectorAll('.act').forEach(b => {
-      b.addEventListener('click', () => openAdjust(Number(b.dataset.id), b.dataset.name, Number(b.dataset.bal)));
+      b.addEventListener('click', () => openAdjust(Number(b.dataset.id), b.dataset.name, Number(b.dataset.bal), Number(b.dataset.total)));
     });
   } catch (e) {
     if (e.status === 401) { T = ''; localStorage.removeItem('gw_admin_token'); return renderLogin(); }
@@ -171,20 +191,22 @@ async function renderMembers() {
   }
 }
 
-function openAdjust(id, name, bal) {
+function openAdjust(id, name, bal, total) {
   const mask = document.createElement('div');
   mask.className = 'mask';
   mask.innerHTML =
     '<div class="modal">' +
       '<h3>' + esc(name) + '</h3>' +
-      '<div class="sub">当前余额 ¥' + money(bal) + '</div>' +
+      '<div class="sub">当前余额 ¥' + money(bal) + ' · 累计预存 ¥' + money(total) + '</div>' +
       '<div class="f"><label>类型</label><select id="ty">' +
-        '<option value="recharge">充值（加钱）</option>' +
+        '<option value="recharge">预存（加钱，计入档位）</option>' +
         '<option value="consume">消费（扣钱）</option>' +
-        '<option value="gift">赠送（加钱，计入累计）</option>' +
+        '<option value="gift">赠送（加钱，不计入档位）</option>' +
         '<option value="adjust">手动调整</option>' +
       '</select></div>' +
-      '<div class="f"><label>金额（元）</label><input id="am" type="number" inputmode="decimal" placeholder="例如 200"></div>' +
+      '<div class="f"><label>金额（元）</label><input id="am" type="number" inputmode="decimal" placeholder="例如 1314">' +
+        '<div class="qhint" id="qh">填金额后显示对应档位与应赠</div></div>' +
+      '<label class="ck" id="agw" style="display:none"><input type="checkbox" id="ag" checked><span>顺带记一笔赠送 <b id="agv"></b></span></label>' +
       '<div class="f"><label>备注（老板能看到）</label><input id="no" maxlength="60" placeholder="例如 微信转账 / 三角洲 3 局"></div>' +
       '<button class="btn" id="ok">确认提交</button>' +
       '<div class="row2" style="margin-top:8px"><button class="btn" id="cc">取消</button></div>' +
@@ -193,17 +215,64 @@ function openAdjust(id, name, bal) {
   mask.addEventListener('click', e => { if (e.target === mask) mask.remove(); });
   $('#cc').addEventListener('click', () => mask.remove());
 
+  const am = $('#am'), ty = $('#ty'), qh = $('#qh'), agw = $('#agw'), agv = $('#agv');
+  const refresh = () => {
+    const yuan = Number(am.value);
+    const isRecharge = ty.value === 'recharge';
+    const t = yuan > 0 ? tierOf(yuan) : null;
+
+    if (!yuan) {
+      qh.className = 'qhint';
+      qh.textContent = isRecharge ? '填金额后显示对应档位与应赠' : '只有「预存」才计入档位与赠送';
+      agw.style.display = 'none';
+      return;
+    }
+    if (!isRecharge) {
+      qh.className = 'qhint';
+      qh.textContent = '只有「预存」才计入档位与赠送';
+      agw.style.display = 'none';
+      return;
+    }
+    if (!t) {
+      const first = TIERS.find(x => x.amount > 0);
+      qh.className = 'qhint';
+      qh.textContent = first ? '不满 ' + moneyShort(first.amount) + '，没有档位权益' : '档位表未加载';
+      agw.style.display = 'none';
+      return;
+    }
+
+    const cur = tierOf(total), after = tierOf(total + yuan);
+    const up = after && (!cur || after.level > cur.level) ? after : null;
+    qh.className = 'qhint on';
+    qh.innerHTML = '命中 <b>' + esc(t.name) + '</b>：' +
+      esc([t.coupon, perksText(t)].filter(Boolean).join(' · ') || '无额外权益') +
+      (up ? '<br>预存后累计 ¥' + moneyShort(total + yuan) + '，档位升到 <b>' + esc(up.name) + '</b>' : '');
+
+    if (t.gift > 0) {
+      agw.style.display = 'flex';
+      agv.textContent = '+' + t.gift + ' 元';
+      $('#ag').checked = true;
+    } else {
+      agw.style.display = 'none';
+    }
+  };
+  am.addEventListener('input', refresh);
+  ty.addEventListener('change', refresh);
+
   $('#ok').addEventListener('click', async () => {
-    const amount = Number($('#am').value);
+    const amount = Number(am.value);
     if (!amount) return toast('填一个金额');
     const btn = $('#ok');
     btn.disabled = true; btn.textContent = '提交中…';
+    const type = ty.value;
     try {
       const d = await api('/api/admin/tx', { method: 'POST', body: JSON.stringify({
-        memberId: id, amount, type: $('#ty').value, note: $('#no').value.trim()
+        memberId: id, amount, type, note: $('#no').value.trim(),
+        autoGift: type === 'recharge' && agw.style.display !== 'none' && $('#ag').checked
       }) });
       mask.remove();
-      toast('已更新，余额 ¥' + money(d.member.balance));
+      toast(d.giftCents ? '已预存，赠送 ¥' + money(d.giftCents / 100) + ' 已入账，余额 ¥' + money(d.member.balance)
+                        : '已更新，余额 ¥' + money(d.member.balance));
       renderMembers();
     } catch (e) {
       toast(e.message);

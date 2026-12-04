@@ -4,3 +4,6 @@
 # 本地开发数据库（含测试数据，勿提交）
 dev/.dev.sqlite
 dev/.dev.sqlite-journal
+
+# 本地密钥（wrangler / pb-probe 用），绝不提交
+.dev.vars

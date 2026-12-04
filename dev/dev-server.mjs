@@ -95,7 +95,12 @@ const env = {
   ADMIN_USER: 'admin',
   ADMIN_PASS: 'gwclub2026',
   AUTH_SECRET: 'dev-only-secret-change-me-in-production',
-  IP_SALT: 'dev-only-salt'
+  IP_SALT: 'dev-only-salt',
+  /* 本地要试云陪玩对接时：PB_APP_KEY=xxx PB_APP_SECRET=xxx node --experimental-sqlite dev/dev-server.mjs
+     密钥只走环境变量，不要写进这个文件 */
+  PB_APP_KEY: process.env.PB_APP_KEY || '',
+  PB_APP_SECRET: process.env.PB_APP_SECRET || '',
+  PB_BASE: process.env.PB_BASE || ''
 };
 
 /* ---------- 静态文件 ---------- */

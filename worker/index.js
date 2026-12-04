@@ -11,22 +11,57 @@
      POST /api/admin/tx          Bearer <admin>{ memberId, amount, type, note }
      GET  /api/admin/feedback    Bearer <admin>?status       → { items }
      POST /api/admin/feedback/:id/status  Bearer <admin>{ status }
+     GET  /api/tiers             档位表（公开，前端与管理端共用同一份规则）
+     GET  /api/admin/pb/status   云陪玩对接状态（是否配好密钥 / 已登记哪些 path）
+     POST /api/admin/pb/probe    { path, params } 透传一次调用，用来核对文档
 
    环境变量（wrangler secret put）：
      ADMIN_USER   管理端账号
      ADMIN_PASS   管理端密码
      AUTH_SECRET  签名密钥（随便一串 32 位以上随机字符）
      IP_SALT      IP 哈希盐
+     PB_APP_KEY   云陪玩 appkey（不配则对接功能关闭，其余功能不受影响）
+     PB_APP_SECRET 云陪玩 appsecret
+     PB_BASE      可选，默认 https://api.peibanyun.com/v1/open/gateway
    ============================================================ */
 
-/* ---------- 等级规则：累计充值（分）---------- */
+import { pbCall, pbMissing, pbOk, PATHS } from './peibanyun.js';
+
+/* ---------- 预存档位（金额单位：分）----------
+   档位按「累计实际预存」落档（不含赠送），赠送部分只进余额、不进累计。
+   单笔预存命中哪一档，就按那一档给赠额与冠位；长期折扣取已达到的最高档。
+   discount=100 表示不打折；coupon 是仅 520 档有的一次性折扣券，不是长期折扣。
+   改这张表即可全站生效（前端展示、管理端提示都读它），不用改数据库。 */
 export const VIP_TIERS = [
-  { level: 0, name: '新客', min: 0,       discount: 100 },
-  { level: 1, name: '常客', min: 50000,   discount: 98  },
-  { level: 2, name: '熟客', min: 150000,  discount: 95  },
-  { level: 3, name: '贵宾', min: 400000,  discount: 92  },
-  { level: 4, name: '黑金', min: 1000000, discount: 88  }
+  { level: 0, name: '未预存',   min: 0,      discount: 100, gift: 0,   nest: false, group: 0, solo: 0, oxygen: 0   },
+  { level: 1, name: '388 档',   min: 38800,  discount: 100, gift: 0,   nest: true,  group: 0, solo: 0, oxygen: 3   },
+  { level: 2, name: '520 档',   min: 52000,  discount: 100, gift: 5,   nest: true,  group: 1, solo: 0, oxygen: 5,  coupon: '99折券' },
+  { level: 3, name: '1314 档',  min: 131400, discount: 99,  gift: 13,  nest: true,  group: 2, solo: 1, oxygen: 10  },
+  { level: 4, name: '3344 档',  min: 334400, discount: 98,  gift: 35,  nest: true,  group: 3, solo: 2, oxygen: 30  },
+  { level: 5, name: '5200 档',  min: 520000, discount: 97,  gift: 54,  nest: true,  group: 4, solo: 3, oxygen: 52  },
+  { level: 6, name: '8888 档',  min: 888800, discount: 96,  gift: 93,  nest: true,  group: 5, solo: 4, oxygen: 66  },
+  { level: 7, name: '13140 档', min: 1314000, discount: 95, gift: 137, nest: true,  group: 6, solo: 5, oxygen: 128 },
+  { level: 8, name: '33440 档', min: 3344000, discount: 93, gift: 350, nest: true,  group: 7, solo: 6, oxygen: 288 }
 ];
+
+/* 命中「这一笔预存金额」对应哪一档（用于算单笔赠送，不看历史） */
+export function tierOfAmount(cents) {
+  let hit = VIP_TIERS[0];
+  for (const t of VIP_TIERS) if (cents >= t.min) hit = t;
+  return hit;
+}
+
+export const perksOf = t => {
+  if (!t) return [];
+  const a = [];
+  if (t.nest) a.push('小窝');
+  if (t.group) a.push('群冠' + t.group);
+  if (t.solo) a.push('个冠' + t.solo);
+  if (t.oxygen) a.push('氧气值' + t.oxygen);
+  if (t.gift) a.push('赠' + t.gift + '元余额');
+  return a;
+};
+const perks = perksOf;
 
 export function vipOf(totalCents) {
   let cur = VIP_TIERS[0], next = null;
@@ -39,10 +74,19 @@ export function vipOf(totalCents) {
     level: cur.level,
     name: cur.name,
     discount: cur.discount,
-    curAt: cur.min,
+    coupon: cur.coupon || null,
+    gift: cur.gift,
+    nest: !!cur.nest,
+    group: cur.group,
+    solo: cur.solo,
+    oxygen: cur.oxygen,
+    perks: perks(cur),
+    at: cur.min / 100,
     nextName: next ? next.name : null,
-    nextAt: next ? next.min : null,
-    gap: next ? next.min - totalCents : 0,
+    nextAt: next ? next.min / 100 : null,
+    nextDiscount: next ? next.discount : null,
+    nextPerks: next ? perks(next) : [],
+    gap: next ? (next.min - totalCents) / 100 : 0,
     progress: next ? Math.min(100, Math.round((totalCents - cur.min) / span * 100)) : 100
   };
 }
@@ -141,6 +185,23 @@ export async function handle(req, env) {
   try {
     if (p === '/api/health') return ok({ ok: true, at: new Date().toISOString() });
 
+    /* ---- 档位表：前端与管理端都读这里，避免两处规则不一致 ---- */
+    if (p === '/api/tiers' && req.method === 'GET') {
+      return ok({ items: VIP_TIERS.map(t => ({
+        level: t.level,
+        name: t.name,
+        amount: t.min / 100,
+        discount: t.discount,
+        coupon: t.coupon || null,
+        gift: t.gift,
+        nest: !!t.nest,
+        group: t.group,
+        solo: t.solo,
+        oxygen: t.oxygen,
+        perks: perksOf(t)
+      })) });
+    }
+
     /* ---- 老板登录：查询码换 token ---- */
     if (p === '/api/auth/login' && req.method === 'POST') {
       const ipHash = await sha256(ipOf(req) + (env.IP_SALT || 'gw'));
@@ -231,25 +292,66 @@ export async function handle(req, env) {
       if (!memberId || !Number.isFinite(yuan) || yuan === 0) return fail('参数不完整');
       if (Math.abs(yuan) > 1000000) return fail('单笔金额超出范围');
 
-      const cents = Math.round(Math.abs(yuan) * 100) * (type === 'consume' ? -1 : 1);
+      const amountCents = Math.round(Math.abs(yuan) * 100);
+      const cents = amountCents * (type === 'consume' ? -1 : 1);
       const m = await env.DB.prepare('SELECT * FROM members WHERE id = ?').bind(memberId).first();
       if (!m) return fail('会员不存在', 404);
+
+      /* 单笔预存命中档位时，按该档补一笔赠送。赠送单独一条流水，
+         和本金分开记，老板对账时一眼能看出哪笔是送的 */
+      const tier = type === 'recharge' ? tierOfAmount(amountCents) : null;
+      const giftCents = (b.autoGift && tier && tier.gift > 0) ? tier.gift * 100 : 0;
 
       const next = m.balance_cents + cents;
       if (next < 0) return fail(`余额不足，当前仅剩 ¥${(m.balance_cents / 100).toFixed(2)}`);
 
-      const addRecharge = (type === 'recharge' || type === 'gift') ? Math.abs(cents) : 0;
-      await env.DB.batch([
+      const finalBalance = next + giftCents;
+      // 只有真实预存才计入档位；赠送只加余额，不推高累计（否则存 520 送 5 会被算成 525）
+      const addRecharge = type === 'recharge' ? amountCents : 0;
+      const stmts = [
         env.DB.prepare(
           'UPDATE members SET balance_cents = ?, total_recharge_cents = total_recharge_cents + ?, updated_at = datetime(\'now\') WHERE id = ? AND balance_cents = ?'
-        ).bind(next, addRecharge, memberId, m.balance_cents),
+        ).bind(finalBalance, addRecharge, memberId, m.balance_cents),
         env.DB.prepare(
           'INSERT INTO transactions(member_id, type, amount_cents, balance_after_cents, note, operator) VALUES(?,?,?,?,?,?)'
         ).bind(memberId, type, cents, next, String(b.note || '').slice(0, 200) || null, admin.u)
-      ]);
+      ];
+      if (giftCents) {
+        stmts.push(env.DB.prepare(
+          'INSERT INTO transactions(member_id, type, amount_cents, balance_after_cents, note, operator) VALUES(?,?,?,?,?,?)'
+        ).bind(memberId, 'gift', giftCents, finalBalance, tier.name + '预存福利', admin.u));
+      }
+      await env.DB.batch(stmts);
 
       const after = await env.DB.prepare('SELECT * FROM members WHERE id = ?').bind(memberId).first();
-      return ok({ member: publicMember(after) });
+      return ok({ member: publicMember(after), giftCents });
+    }
+
+    /* ---- 管理端：云陪玩对接状态 ---- */
+    if (p === '/api/admin/pb/status' && req.method === 'GET') {
+      if (!(await adminByToken(req, env))) return fail('请重新登录', 401);
+      const missing = pbMissing(env);
+      return ok({
+        configured: missing.length === 0,
+        missing,
+        base: env.PB_BASE || 'https://api.peibanyun.com/v1/open/gateway',
+        paths: Object.keys(PATHS),
+        needDoc: Object.keys(PATHS).length === 0
+      });
+    }
+
+    /* ---- 管理端：透传一次调用，用来核对文档里的 path 和字段 ---- */
+    if (p === '/api/admin/pb/probe' && req.method === 'POST') {
+      if (!(await adminByToken(req, env))) return fail('请重新登录', 401);
+      const b = await req.json().catch(() => ({}));
+      const path = String(b.path || '').slice(0, 200);
+      const params = (b.params && typeof b.params === 'object' && !Array.isArray(b.params)) ? b.params : {};
+
+      // 防止被当成任意地址的代理：只许调用配置好的那一个网关，且参数不能过大
+      if (JSON.stringify(params).length > 4000) return fail('参数太大了');
+
+      const r = await pbCall(env, path, params);
+      return ok({ http: r.http, ok: pbOk(r.body), body: r.body });
     }
 
     /* ---- 管理端：反馈列表 ---- */

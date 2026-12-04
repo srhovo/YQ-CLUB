@@ -359,6 +359,12 @@
   .vip-track{height:6px;border-radius:3px;background:#F0ECE6;margin:11px 0 7px;overflow:hidden}
   .vip-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,#D9A54C,#C24A6B);transition:width .6s ease}
   .vip-tip{font-size:11.5px;color:var(--ink-3)}
+  .vip-tip b{color:var(--ink);font-weight:600}
+  .vp-list{margin-top:10px;padding-top:9px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:6px}
+  .vp-row{display:flex;gap:8px;font-size:11.5px;line-height:1.55}
+  .vp-k{flex:0 0 auto;color:var(--ink-3);min-width:54px}
+  .vp-v{color:var(--ink-2);flex:1;min-width:0}
+  .vp-row.next .vp-k,.vp-row.next .vp-v{color:var(--pink)}
 
   .me-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:14px}
   .me-entry{
@@ -1158,6 +1164,8 @@ const ME = { token: localStorage.getItem('gw_token') || '', member: null };
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = n => Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/* 提示性金额（还差多少）整数就不显示小数，读起来利落些 */
+const moneyShort = n => { const v = Number(n || 0); return Number.isInteger(v) ? v.toLocaleString('zh-CN') : money(v); };
 
 /* 线上没配接口地址时，给一句人能看懂的提示，而不是「网络错误 404」 */
 function apiHint(e) {
@@ -1191,7 +1199,7 @@ const ICON = {
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5 10-10"/></svg>'
 };
 
-const TX_LABEL = { recharge: '充值', gift: '赠送', consume: '消费', refund: '退款', adjust: '调整' };
+const TX_LABEL = { recharge: '预存', gift: '赠送', consume: '消费', refund: '退款', adjust: '调整' };
 
 const HOME_QUICK = [
   { label: '价目表', hash: 'service', icon: 'list' },
@@ -1314,16 +1322,22 @@ function bindLogin() {
 function meHTML(m) {
   const v = m.vip || {};
   const initial = (m.nickname || '?').charAt(0);
-  const disc = v.discount === 100 ? '无折扣' : (v.discount || 100) + ' 折';
+  const disc = (v.discount || 100) >= 100 ? (v.coupon || '无折扣') : v.discount + ' 折';
+  const tierHead = v.level > 0 ? esc(v.name || '') + ' · ' + disc : '未预存';
+  const curPerks = (v.perks && v.perks.length) ? v.perks.join(' · ') : '暂无权益';
+  /* 档位按累计实际预存落档，「再一次性预存」= 还差多少能到下一档 */
   const tip = v.nextName
-    ? '再充 ¥' + money(v.gap / 100) + ' 升级' + esc(v.nextName) + (v.nextDiscount ? '，享 ' + v.nextDiscount + ' 折' : '')
-    : '已是最高等级，感谢一路支持';
+    ? '再一次性预存 <b>¥' + moneyShort(v.gap) + '</b> 到 <b>' + esc(v.nextName) + '</b>'
+    : '已是最高档，感谢一路支持';
+  const nextDesc = v.nextName
+    ? ((v.nextDiscount && v.nextDiscount < 100) ? v.nextDiscount + ' 折 · ' : '') + ((v.nextPerks || []).join(' · ') || '—')
+    : '';
 
   return '<div class="me-wrap">' +
     '<div class="me-top">' +
       '<div class="me-avatar">' + esc(initial) + '</div>' +
       '<div><div class="me-name">' + esc(m.nickname) +
-        '<span class="vip-tag">V' + (v.level || 0) + ' ' + esc(v.name || '') + '</span></div>' +
+        (v.level > 0 ? '<span class="vip-tag">' + esc(v.name || '') + '</span>' : '') + '</div>' +
         '<div class="me-sub">查询码 ' + esc(m.code) + '</div></div>' +
       '<button class="me-logout" onclick="logoutMe(true)">退出</button>' +
     '</div>' +
@@ -1331,14 +1345,18 @@ function meHTML(m) {
     '<div class="balance-card">' +
       '<div class="balance-label">可用余额</div>' +
       '<div class="balance-num"><small>¥</small>' + money(m.balance) + '</div>' +
-      '<div class="balance-foot"><span>累计充值 ¥' + money(m.totalRecharge) + '</span>' +
+      '<div class="balance-foot"><span>累计预存 ¥' + money(m.totalRecharge) + '</span>' +
         '<button onclick="location.hash=\'bill\'">账单明细 ›</button></div>' +
     '</div>' +
 
     '<div class="vip-card">' +
-      '<div class="vip-row"><span>会员等级</span><b>' + esc(v.name || '') + ' · ' + disc + '</b></div>' +
+      '<div class="vip-row"><span>预存档位</span><b>' + tierHead + '</b></div>' +
       '<div class="vip-track"><div class="vip-fill" style="width:' + (v.progress || 0) + '%"></div></div>' +
       '<div class="vip-tip">' + tip + '</div>' +
+      '<div class="vp-list">' +
+        '<div class="vp-row"><span class="vp-k">当前</span><span class="vp-v">' + esc(curPerks) + '</span></div>' +
+        (v.nextName ? '<div class="vp-row next"><span class="vp-k">到 ' + esc(v.nextName) + '</span><span class="vp-v">' + esc(nextDesc) + '</span></div>' : '') +
+      '</div>' +
     '</div>' +
 
     '<div class="me-grid">' +
@@ -1384,7 +1402,11 @@ function logoutMe(showTip) {
 function renderBill() {
   const box = $('#billList');
   if (!box) return;
-  if (!ME.token) { box.innerHTML = '<div class="empty-note">请先在「我的」输入查询码</div>'; return; }
+  if (!ME.token) {
+    box.innerHTML = '<div class="empty-note">请先在「我的」输入查询码<br>' +
+      '<button class="btn-ghost" style="margin-top:16px;width:auto;padding:11px 30px" onclick="location.hash=\'me\'">去「我的」</button></div>';
+    return;
+  }
   box.innerHTML = '<div class="empty-note">加载中…</div>';
   api('/api/me/tx?limit=60').then(d => {
     if (!d.items.length) { box.innerHTML = '<div class="empty-note">还没有账单记录</div>'; return; }
