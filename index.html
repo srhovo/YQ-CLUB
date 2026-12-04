@@ -59,6 +59,9 @@
   .page-sub{margin-top:8px;font-size:13px;color:var(--ink-2);font-weight:300}
   .title-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .title-row .page-title{margin:0}
+  .sub-row{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+  .sub-row .page-sub{margin-top:8px}
+  .search-link{background:none;border:none;color:var(--accent-strong);font-size:12.5px;padding:0 0 1px;white-space:nowrap;flex:0 0 auto}
   .notice-bubble{font-size:12px;color:var(--pink);background:var(--pink-soft);border:none;padding:6px 14px 7px;border-radius:999px;white-space:nowrap;flex:0 0 auto;line-height:1.2}
   .notice-bubble:active{transform:scale(.95)}
 
@@ -324,6 +327,7 @@
 
   /* ===== 我的 ===== */
   .me-wrap{padding:0 22px}
+  .demo-bar{margin:0 0 12px;background:#FFF7E6;color:#8A6420;border:1px solid #F2E0BD;border-radius:12px;padding:9px 12px;font-size:11.5px;line-height:1.5;text-align:center}
   .me-top{display:flex;align-items:center;gap:12px;padding:10px 0 18px}
   .me-avatar{
     width:54px;height:54px;border-radius:50%;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
@@ -443,36 +447,18 @@
 <div class="app">
 
 
-  <!-- ===== 视图：首页 ===== -->
-  <section class="view" id="view-home">
-    <div class="home-hero">
-      <div class="hero-card">
-        <div class="hero-eyebrow font-cute">养成系club</div>
-        <h1 class="hero-title">今天想找谁陪你</h1>
-        <p class="hero-sub">挑选心仪陪玩 · 查价目 · 领活动福利</p>
-        <div class="hero-btns">
-          <button class="btn-primary" onclick="location.hash='browse'">立即点单</button>
-          <button class="btn-ghost" onclick="openNotes()">下单须知</button>
-        </div>
-      </div>
-    </div>
-    <div class="quick-grid" id="homeQuick"></div>
-    <div class="sec-head"><h2 class="font-cute">热门陪玩</h2><a href="#browse">全部 ›</a></div>
-    <div class="grid" id="homeHot"></div>
-    <div class="sec-head"><h2 class="font-cute">近期活动</h2><a href="#activity">更多 ›</a></div>
-    <div class="home-act" id="homeAct"></div>
-  </section>
-
-  <!-- ===== 视图：挑选陪玩 ===== -->
-  <section class="view active" id="view-browse">
+  <!-- ===== 视图：首页（陪玩列表） ===== -->
+  <section class="view active" id="view-home">
     <header class="page-head">
       <div class="club-banner" id="clubBanner"></div>
       <div class="title-row">
         <h1 class="page-title">请宝宝挑选心仪陪玩</h1>
         <button class="notice-bubble font-cute" onclick="openNotes()">注意事项</button>
-        <button class="notice-bubble font-cute" onclick="location.hash='search'" style="background:var(--accent-soft);color:var(--accent-strong)">搜索</button>
       </div>
-      <p class="page-sub">按分路挑选，轻触卡片即可查看音介</p>
+      <div class="sub-row">
+        <p class="page-sub">按分路挑选，轻触卡片即可查看音介</p>
+        <button class="search-link font-cute" onclick="location.hash='search'">搜索 ›</button>
+      </div>
     </header>
 
     <div class="filter-label"><span class="tick"></span><span>价位筛选</span></div>
@@ -594,10 +580,6 @@
     <button class="tab" data-route="activity" onclick="location.hash='activity'">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="8.4" width="17.6" height="12.4" rx="1.8"/><path d="M2.2 8.4h19.6v3.6H2.2z"/><path d="M12 8.4v12.4"/><path d="M12 8.4S9.4 3 7 4.2c-1.9.9-1.2 4.2 5 4.2z"/><path d="M12 8.4s2.6-5.4 5-4.2c1.9.9 1.2 4.2-5 4.2z"/></svg>
       活动
-    </button>
-    <button class="tab" data-route="browse" onclick="location.hash='browse'">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.6-9.3-9A5.2 5.2 0 0 1 12 6.6 5.2 5.2 0 0 1 21.3 11C19 15.4 12 20 12 20z"/></svg>
-      陪玩
     </button>
     <button class="tab" data-route="me" onclick="location.hash='me'">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="3.6"/><path d="M4.8 20.2c.8-3.6 3.5-5.6 7.2-5.6s6.4 2 7.2 5.6"/></svg>
@@ -1170,6 +1152,80 @@ function jumpService(sub){
 const GW_API = (typeof window.GW_API_BASE === 'string' && window.GW_API_BASE) ? window.GW_API_BASE.replace(/\/$/, '') : '';
 const ME = { token: localStorage.getItem('gw_token') || '', member: null };
 
+/* ============================================================
+   演示模式：后端还没接上时，也能把「我的 / 账单」点开看
+   只在线上、且 window.GW_API_BASE 为空时生效；输入 100001 进入
+   接上 Worker 后自动失效（GW_API 有值就走真实接口）
+   ============================================================ */
+const IS_LOCAL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) || location.protocol === 'file:';
+const DEMO = { on: localStorage.getItem('gw_demo') === '1', key: 'gw_demo', code: '100001' };
+
+function demoStamp(minAgo){
+  const d = new Date(Date.now() - (minAgo || 0) * 60000);
+  const p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
+    ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+function demoMember(){
+  return {
+    id: 1, nickname: '小鹿', balance: 1281, totalRecharge: 2300, code: '100001',
+    vip: {
+      level: 3, name: '1314 档', discount: 99, coupon: null, gift: 13,
+      nest: true, group: 2, solo: 1, oxygen: 10,
+      perks: ['小窝', '群冠2', '个冠1', '氧气值10', '赠13元余额'],
+      at: 1314, nextName: '3344 档', nextAt: 3344, nextDiscount: 98,
+      nextPerks: ['小窝', '群冠3', '个冠2', '氧气值30', '赠35元余额'],
+      gap: 1044, progress: 49
+    },
+    platform: {
+      bound: true, id: 1001, nickname: '小鹿', balance: 2598,
+      discount: '0.95', level: '普通', status: 'Y',
+      syncedAt: demoStamp(3), rechargeSum: 2300
+    }
+  };
+}
+
+function demoBill(){
+  return [
+    { src:'order', id:70005, amount:-66, gift:0, status:'已结单', kind:'王者荣耀', playmate:'团子', note:'', at: demoStamp(180) },
+    { src:'order', id:70004, amount:-260, gift:0, status:'已结单', kind:'三角洲', playmate:'小鹿', note:'', at: demoStamp(1500) },
+    { src:'recharge', id:90003, amount:1000, gift:50, status:'已充值', kind:null, playmate:null, note:'', at: demoStamp(3000) },
+    { src:'order', id:70003, amount:-88, gift:0, status:'已结单', kind:'英雄联盟', playmate:'阿柚', note:'', at: demoStamp(4200) },
+    { src:'recharge', id:90002, amount:520, gift:5, status:'已充值', kind:null, playmate:null, note:'', at: demoStamp(6000) },
+    { src:'order', id:70002, amount:-45, gift:0, status:'已结单', kind:'王者荣耀', playmate:'七月', note:'', at: demoStamp(7200) }
+  ];
+}
+
+/* 返回 null 表示「这条不该由演示接管」，交回真实请求 */
+function demoApi(path, opts){
+  let body = {};
+  try { body = JSON.parse((opts && opts.body) || '{}'); } catch(e) {}
+
+  if (path === '/api/auth/login') {
+    if (String(body.code) === DEMO.code) {
+      DEMO.on = true;
+      localStorage.setItem(DEMO.key, '1');
+      return { token: 'demo', member: demoMember() };
+    }
+    return null;
+  }
+  if (!DEMO.on) return null;
+
+  if (path.indexOf('/api/me/bill') === 0) {
+    const m = /[?&]limit=(\d+)/.exec(path);
+    const n = m ? Number(m[1]) : 60;
+    return { source: 'demo', bound: true, platformNickname: '小鹿', syncedAt: demoStamp(3), items: demoBill().slice(0, n) };
+  }
+  if (path.indexOf('/api/me/tx') === 0) {
+    return { items: demoBill().slice(0, 3) };
+  }
+  if (path === '/api/me') {
+    return { member: demoMember() };
+  }
+  return null;
+}
+
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = n => Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /* 提示性金额（还差多少）整数就不显示小数，读起来利落些 */
@@ -1179,7 +1235,8 @@ const fmtTime = s => (s ? String(s).slice(5, 16) : '—');
 
 /* 线上没配接口地址时，给一句人能看懂的提示，而不是「网络错误 404」 */
 function apiHint(e) {
-  const local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) || location.protocol === 'file:';
+  if (e && e.status === 0) return e.message;   // 演示模式的提示原样给出
+  const local = IS_LOCAL;
   if (!GW_API && !local) {
     console.warn('[YQ-CLUB] window.GW_API_BASE 还没配，余额接口不可用。配置方法见 DEPLOY.md');
     return '余额查询正在开通中，急用可以直接找任意一位管理';
@@ -1188,6 +1245,18 @@ function apiHint(e) {
 }
 
 function api(path, opts) {
+  /* 线上没配 Worker 时由演示模式接管，避免直接 404 */
+  if (!GW_API && !IS_LOCAL) {
+    const demo = demoApi(path, opts);
+    if (demo) return Promise.resolve(demo);
+    const err = new Error(
+      path.indexOf('/api/auth') === 0 || path.indexOf('/api/me') === 0
+        ? '演示模式：输入 ' + DEMO.code + ' 查看界面'
+        : '这个功能要等后端接通'
+    );
+    err.status = 0;
+    return Promise.reject(err);
+  }
   const o = Object.assign({}, opts || {});
   o.headers = Object.assign({ 'content-type': 'application/json' }, o.headers || {});
   if (ME.token) o.headers.authorization = 'Bearer ' + ME.token;
@@ -1211,40 +1280,6 @@ const ICON = {
 };
 
 const TX_LABEL = { recharge: '预存', gift: '赠送', consume: '消费', refund: '退款', adjust: '调整' };
-
-const HOME_QUICK = [
-  { label: '价目表', hash: 'service', icon: 'list' },
-  { label: '预存优惠', hash: 'service', icon: 'wallet' },
-  { label: '活动福利', hash: 'activity', icon: 'gift' },
-  { label: '美工图鉴', hash: 'gallery', icon: 'image' }
-];
-
-/* ---------- 首页 ---------- */
-function renderHome() {
-  const q = $('#homeQuick');
-  if (q) q.innerHTML = HOME_QUICK.map(x =>
-    '<button class="quick-item" onclick="location.hash=\'' + x.hash + '\'">' + ICON[x.icon] + '<span>' + x.label + '</span></button>'
-  ).join('');
-
-  const hot = $('#homeHot');
-  if (hot) {
-    const list = (DATA.companions || []).slice(0, 4);
-    hot.innerHTML = list.length ? list.map(c => cardHTML(c)).join('') : '<div class="empty-note">陪玩资料准备中</div>';
-  }
-
-  const act = $('#homeAct');
-  if (act) {
-    const imgs = ((DATA.services || {}).activity || {}).images || [];
-    act.innerHTML = imgs.length
-      ? imgs.slice(0, 2).map((im, i) =>
-          '<div class="act-mini" onclick="openServiceImage(\'activity\',' + i + ')">' +
-            '<div class="act-thumb"><span class="ph">' + esc((im.name || '活').charAt(0)) + '</span>' +
-            '<img src="' + esc(im.image) + '" alt="' + esc(im.name || '活动') + '" loading="lazy" onerror="this.style.display=\'none\'"></div>' +
-            '<div class="act-body"><div class="t">' + esc(im.name || '活动') + '</div><div class="d">点开看大图</div></div>' +
-          '</div>').join('')
-      : '<div class="empty-note" style="padding:18px 0">活动筹备中</div>';
-  }
-}
 
 /* ---------- 活动中心 ---------- */
 function renderActivity() {
@@ -1294,7 +1329,11 @@ function meLoginHTML() {
     '<div class="login-card">' +
       '<div class="login-ico">' + ICON.lock + '</div>' +
       '<div class="login-title">输入查询码</div>' +
-      '<div class="login-desc">找任意一位管理要一次就行<br>这台手机会记住，下次不用再输</div>' +
+      '<div class="login-desc">' +
+        ((!GW_API && !IS_LOCAL)
+          ? '余额查询正在开通中<br>想先看界面，输入 <b>100001</b>'
+          : '找任意一位管理要一次就行<br>这台手机会记住，下次不用再输') +
+      '</div>' +
       '<input class="code-input" id="codeInput" type="tel" inputmode="numeric" maxlength="6" placeholder="6 位数字" autocomplete="one-time-code">' +
       '<button class="login-btn" id="codeBtn">查看我的余额</button>' +
       '<div class="login-hint">还没有查询码？<a href="#management">联系管理层</a></div>' +
@@ -1349,6 +1388,7 @@ function meHTML(m) {
     : '';
 
   return '<div class="me-wrap">' +
+    (DEMO.on ? '<div class="demo-bar">演示数据 · 只用来查看界面，不会产生真实扣款</div>' : '') +
     '<div class="me-top">' +
       '<div class="me-avatar">' + esc(initial) + '</div>' +
       '<div><div class="me-name">' + esc(m.nickname) +
@@ -1427,7 +1467,9 @@ function txRow(t, compact) {
 
 function logoutMe(showTip) {
   ME.token = ''; ME.member = null;
+  DEMO.on = false;
   localStorage.removeItem('gw_token');
+  localStorage.removeItem(DEMO.key);
   if (showTip) { showToast('已退出'); renderMe(); }
 }
 
@@ -1443,8 +1485,9 @@ function renderBill() {
   box.innerHTML = '<div class="empty-note">加载中…</div>';
   api('/api/me/bill?limit=60').then(d => {
     const sub = $('#billSub');
-    if (sub && d.source === 'platform') {
-      sub.textContent = '平台账单 · ' + fmtTime(d.syncedAt) + ' 同步';
+    if (sub) {
+      if (d.source === 'platform') sub.textContent = '平台账单 · ' + fmtTime(d.syncedAt) + ' 同步';
+      else if (d.source === 'demo') sub.textContent = '演示数据 · 不会产生真实扣款';
     }
     if (!d.items.length) {
       box.innerHTML = '<div class="empty-note">' +
@@ -1526,14 +1569,16 @@ function renderFeedback() {
 /* ============================================================
    路由：底部 Tab
    ============================================================ */
-/* 子页面（账单/反馈/橱窗/关于）在底导上归属「我的」，搜索归属「陪玩」 */
+/* 子页面（账单/反馈/橱窗/关于）在底导上归属「我的」，搜索归属「首页」
+   「陪玩」已并入首页，旧链接 #browse 会在 route() 里自动落到首页 */
 const TAB_OF = {
-  home:'home', service:'service', activity:'activity', browse:'browse', me:'me',
-  bill:'me', feedback:'me', gallery:'me', management:'me', search:'browse'
+  home:'home', service:'service', activity:'activity', me:'me',
+  bill:'me', feedback:'me', gallery:'me', management:'me', search:'home'
 };
 
 function route(){
-  const h = (location.hash||'#home').replace('#','') || 'home';
+  let h = (location.hash||'#home').replace('#','') || 'home';
+  if(h==='browse') h = 'home';            // 兼容旧收藏/旧分享链接
   if(!document.getElementById('view-'+h)){ location.hash='home'; return; }
 
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id==='view-'+h));
@@ -1548,7 +1593,7 @@ function route(){
     updateGalFade();
     nudgeGalSeg();
   }
-  if(h==='home') renderHome();
+  if(h==='home') renderBrowse();
   if(h==='activity') renderActivity();
   if(h==='me') renderMe();
   if(h==='bill') renderBill();
