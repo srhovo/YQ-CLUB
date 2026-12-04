@@ -1,10 +1,10 @@
-name = "gw-club-api"
+name = "yq-club-api"
 main = "index.js"
 compatibility_date = "2025-01-01"
 
 # 部署前执行（把 REPLACE_WITH_YOUR_DATABASE_ID 换掉）：
-#   npx wrangler d1 create gw-club
-#   npx wrangler d1 execute gw-club --remote --file=./schema.sql
+#   npx wrangler d1 create yq-club
+#   npx wrangler d1 execute yq-club --remote --file=./schema.sql
 #   npx wrangler secret put ADMIN_USER
 #   npx wrangler secret put ADMIN_PASS
 #   npx wrangler secret put AUTH_SECRET
@@ -15,7 +15,7 @@ compatibility_date = "2025-01-01"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "gw-club"
+database_name = "yq-club"
 database_id = "REPLACE_WITH_YOUR_DATABASE_ID"
 
 [vars]

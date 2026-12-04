@@ -294,9 +294,9 @@ prices: [15, 20, 25, 30, 35]
 1. **对比版本号**：
    ```bash
    # GitHub 最新版陪玩数量
-   curl -s "https://raw.githubusercontent.com/srhovo/GW-CLUB/main/data.js" | grep -c "id:"
-   # CF 线上版陪玩数量
-   curl -s "https://gw-club.pages.dev/data.js" | grep -c "id:"
+   curl -s "https://raw.githubusercontent.com/srhovo/YQ-CLUB/main/data.js" | grep -c "id:"
+   # Pages 线上版陪玩数量
+   curl -s "https://srhovo.github.io/YQ-CLUB/data.js" | grep -c "id:"
    ```
    两者必须一致。如不一致，说明部署未完成或卡住。
 
@@ -308,7 +308,7 @@ prices: [15, 20, 25, 30, 35]
 3. **验证资源可访问**：
    ```bash
    # 抽查几张图片的 HTTP 状态
-   curl -s -o /dev/null -w "%{http_code}" "https://gw-club.pages.dev/assets/gallery/3708.jpg"
+   curl -s -o /dev/null -w "%{http_code}" "https://yq-club.pages.dev/assets/gallery/3708.jpg"
    ```
 
 #### 部署卡住的常见原因与解决
@@ -326,7 +326,7 @@ prices: [15, 20, 25, 30, 35]
 如 AI 验证发现部署卡住，必须告知用户按以下步骤操作：
 
 1. 登录 Cloudflare Dashboard (https://dash.cloudflare.com)
-2. 进入 Workers & Pages → 选择你的项目（gw-club）
+2. 进入 Workers & Pages → 选择你的项目（yq-club）
 3. 点击 **Deployments** 标签
 4. 找到最新的部署记录，点击右侧 **...** 菜单
 5. 选择 **Retry deployment**（重试部署）

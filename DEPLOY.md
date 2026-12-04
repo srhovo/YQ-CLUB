@@ -13,8 +13,8 @@
 
 | 用途 | 地址 |
 |---|---|
-| 网页 | `https://srhovo.github.io/GW-CLUB/` |
-| 接口 | `https://gw-club-api.<你的子域>.workers.dev` |
+| 网页 | `https://srhovo.github.io/YQ-CLUB/` |
+| 接口 | `https://yq-club-api.<你的子域>.workers.dev` |
 
 **客户余额、查询码、密钥只存在 D1 和 Worker Secret，永远不要写进 `data.js` 或 `assets/`**——仓库是公开的。
 
@@ -31,7 +31,7 @@ wrangler login
 
 ```bash
 cd worker
-wrangler d1 create gw-club
+wrangler d1 create yq-club
 ```
 
 把输出里的 `database_id = "xxxx-..."` 复制到 `worker/wrangler.toml`。
@@ -41,14 +41,14 @@ wrangler d1 create gw-club
 **全新部署**（一条就够，建表语句都是 `IF NOT EXISTS`，重复执行无害）：
 
 ```bash
-wrangler d1 execute gw-club --remote --file=./schema.sql
+wrangler d1 execute yq-club --remote --file=./schema.sql
 ```
 
 **上一轮已经部署过、库里有数据**：先补一列，再建新表。
 
 ```bash
-wrangler d1 execute gw-club --remote --file=./upgrade-2026-12.sql
-wrangler d1 execute gw-club --remote --file=./schema.sql
+wrangler d1 execute yq-club --remote --file=./upgrade-2026-12.sql
+wrangler d1 execute yq-club --remote --file=./schema.sql
 ```
 
 第一条如果报 `duplicate column name`，说明列已存在，忽略继续。
@@ -86,7 +86,7 @@ node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"
 wrangler deploy
 ```
 
-输出会给你 `https://gw-club-api.xxx.workers.dev`。
+输出会给你 `https://yq-club-api.xxx.workers.dev`。
 
 浏览器打开 `<地址>/api/health`，看到 `{"ok":true,...}` 就通了。
 
@@ -104,7 +104,7 @@ crons = ["*/10 * * * *"]
 改两个文件顶部同一行：
 
 ```html
-<script>window.GW_API_BASE = 'https://gw-club-api.xxx.workers.dev';</script>
+<script>window.GW_API_BASE = 'https://yq-club-api.xxx.workers.dev';</script>
 ```
 
 - `index.html`
@@ -123,7 +123,7 @@ node -e "console.log(require('crypto').randomBytes(16).toString('hex'))"
 ```
 
 ```bash
-wrangler d1 execute gw-club --remote --command "
+wrangler d1 execute yq-club --remote --command "
 INSERT INTO members(nickname, code, token, balance_cents, total_recharge_cents)
 VALUES ('小鹿', '100001', '把生成的32位token填这里', 128000, 380000);
 "
@@ -154,7 +154,7 @@ VALUES ('小鹿', '100001', '把生成的32位token填这里', 128000, 380000);
 如果平台上线前有历史充值需要计入，可以手动给这位老板设一个基数：
 
 ```bash
-wrangler d1 execute gw-club --remote --command "
+wrangler d1 execute yq-club --remote --command "
 UPDATE members SET baseline_recharge_cents = 500000 WHERE code = '100001';
 "
 ```
@@ -192,7 +192,7 @@ UPDATE members SET baseline_recharge_cents = 500000 WHERE code = '100001';
 
 ## 10. 上线自检
 
-1. 手机打开 `https://srhovo.github.io/GW-CLUB/#me` → 显示「输入查询码」
+1. 手机打开 `https://srhovo.github.io/YQ-CLUB/#me` → 显示「输入查询码」
 2. 输入 `100001` → 出现余额、档位、账单
 3. 打开 `admin.html` 登录 → 搜到这位老板
 4. 点「绑定平台」→ 搜平台昵称 → 绑定
@@ -207,7 +207,7 @@ UPDATE members SET baseline_recharge_cents = 500000 WHERE code = '100001';
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | 「我的」提示「余额服务还没接上」 | `GW_API_BASE` 没改 | 回到第 6 步 |
-| 查询码提示「不存在」 | 库没这条，或 code 打错 | `wrangler d1 execute gw-club --remote --command "SELECT id,nickname,code FROM members"` |
+| 查询码提示「不存在」 | 库没这条，或 code 打错 | `wrangler d1 execute yq-club --remote --command "SELECT id,nickname,code FROM members"` |
 | 后台登录 503 | 没设 `ADMIN_USER`/`ADMIN_PASS` | 回到第 4 步 |
 | 绑定弹窗搜不到人 | 平台密钥没配 / 昵称不对 | 看「数据同步」页顶部是否显示「已连接」 |
 | 同步报 401 | appkey 或 secret 错 | 平台后台核对，重新 `secret put` |
@@ -226,7 +226,7 @@ UPDATE members SET baseline_recharge_cents = 500000 WHERE code = '100001';
 | 老板忘了查询码 | 后台能看到，直接发给他 |
 | 查询码泄露 | `UPDATE members SET code='新6位' WHERE id=?` |
 | 换绑平台账号 | 「平台账号」→「解除绑定」→ 重新绑 |
-| 备份 | `wrangler d1 export gw-club --remote --output=backup.sql`，每月一次 |
+| 备份 | `wrangler d1 export yq-club --remote --output=backup.sql`，每月一次 |
 | 换管理密码 | `wrangler secret put ADMIN_PASS`，不用重新 deploy |
 
 ## 安全底线

@@ -1,5 +1,5 @@
 /* ============================================================
-   GW-CLUB API · Cloudflare Worker + D1
+   YQ-CLUB API · Cloudflare Worker + D1
    ------------------------------------------------------------
    接口（所有响应均为 JSON）：
      POST /api/auth/login        { code }                    → { token, member }
